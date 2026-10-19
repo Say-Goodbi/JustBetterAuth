@@ -193,6 +193,15 @@ Better Auth does far more (plugins, passkeys, organizations). Pick JustBetterAut
 
 **Where do my users' profile fields go?** In your own tables, keyed by `user.id`. The library owns only the `jba_*` tables.
 
+## Credits
+
+JustBetterAuth emerged from a two-person school project that required OAuth 2.0. We wanted to go further, so we rewrote it from scratch as a standalone library: OAuth 2.1 written by hand, with secure defaults that have no off switch.
+
+Authors:
+
+- Lucien Rivière ([@Say-Goodbi](https://github.com/Say-Goodbi))
+- Manny Bray-Mahinc ([@Man-epit](https://github.com/Man-epit))
+
 ## License
 
 [MIT](LICENSE)
