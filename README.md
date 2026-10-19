@@ -2,7 +2,7 @@
 
 Secure-by-default authentication for TypeScript apps whose users connect third-party accounts: sign-in, sessions, and a **token vault** that lets your server call Google, GitHub, Spotify and others on a user's behalf, safely and from background jobs.
 
-> **Status: `0.x`, not published to npm yet.** It is built and used inside the [Dashboard](https://github.com/Say-Goodbi/A-DasHboarD/blob/main/README.md) monorepo, through the pnpm workspace; `pnpm pack` makes a working tarball. The API may change between minor versions (see the [changelog](CHANGELOG.md)).
+> **Status: `0.x`.** Published to npm from CI when a `vX.Y.Z` tag is pushed (see [CONTRIBUTING.md](CONTRIBUTING.md#releasing-maintainers)); until the first release, install it from a tarball (see the quick start). It is used by the [Dashboard](https://github.com/Say-Goodbi/A-DasHboarD) app; `pnpm pack` makes a working tarball. The API may change between minor versions (see the [changelog](CHANGELOG.md)).
 
 ## Why
 
@@ -36,14 +36,19 @@ The whole model, with its threat table and known limitations: [security model](h
 
 ## Quick start (Nuxt, Drizzle, PostgreSQL, Redis)
 
-**Not on npm yet: use it from this workspace or from a tarball.** Inside the pnpm workspace its exports point at TypeScript source, so the app transpiles it (the `build.transpile` line below) on Node `^22.18` or `>=24.12`. `pnpm --filter justbetterauth pack` makes the package as it would be published: built JavaScript and declarations, installable anywhere with `"justbetterauth": "file:./justbetterauth-0.0.1.tgz"`, no transpile needed. You also need PostgreSQL and Redis 6.2 or later.
+**Once released, `pnpm add justbetterauth`; before that, install it from a tarball.** On Node `^22.18` or `>=24.12`, with PostgreSQL and Redis 6.2 or later:
 
-Add the package with the peers for the adapters you use, and let Nuxt transpile it:
+```sh
+git clone https://github.com/Say-Goodbi/JustBetterAuth.git
+cd JustBetterAuth && pnpm install && pnpm pack --pack-destination ../your-app
+```
+
+`pnpm pack` builds the package as it would be published (JavaScript and declarations). Then add it to your app with the peers for the adapters you use:
 
 ```jsonc
 // package.json
 "dependencies": {
-  "justbetterauth": "workspace:*",
+  "justbetterauth": "file:./justbetterauth-0.0.1.tgz",
   "@node-rs/argon2": "^2", "drizzle-orm": "^0.45", "postgres": "^3", "ioredis": "^6"
 }
 ```
@@ -54,7 +59,6 @@ export default defineNuxtConfig({
   modules: ['justbetterauth/nuxt'],
   // basePath must be the same here and in createAuth (both default to /api/auth)
   justbetterauth: { basePath: '/api/auth', loginRoute: '/login', homeRoute: '/' },
-  build: { transpile: ['justbetterauth'] },
 })
 ```
 
@@ -192,6 +196,10 @@ Better Auth does far more (plugins, passkeys, organizations). Pick JustBetterAut
 **Does it run on edge runtimes?** Not out of the box. The core uses only Web Crypto, `fetch`, `URL`, `Request` and `Response`, but the shipped adapters are Node-only (PostgreSQL and Redis over TCP; migrations and session rotation need a driver with transactions), and so is the default argon2 hasher. On the edge you would bring your own `Storage`, `Kv` and `hasher`.
 
 **Where do my users' profile fields go?** In your own tables, keyed by `user.id`. The library owns only the `jba_*` tables.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 

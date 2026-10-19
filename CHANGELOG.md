@@ -4,7 +4,7 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
-Not published to npm yet. Used through the pnpm workspace by the Dashboard app and `examples/nuxt-minimal`.
+Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` tag is pushed.
 
 ### Changed
 
