@@ -1,6 +1,6 @@
 {
   "name": "justbetterauth",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "packageManager": "pnpm@12.8.1",
   "description": "Secure-by-default OAuth 2.1 client, sessions and token vault for TypeScript apps.",
   "license": "MIT",
