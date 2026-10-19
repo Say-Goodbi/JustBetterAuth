@@ -1,0 +1,3 @@
+# gitleaks (CI) skips this finding, which is not a secret: a hand-made test JWT whose signature is the word "signature".
+# Any other finding fails CI.
+ba4a1fa98a4f2e29efe112a4026b84669be40dd7:test/core/log.test.ts:jwt:4
