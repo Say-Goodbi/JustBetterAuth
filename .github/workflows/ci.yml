@@ -93,8 +93,9 @@ jobs:
           fetch-depth: 0
       - run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --no-banner --redact
 
-  # A tag `vX.Y.Z` publishes to npm once every other job is green. Needs the NPM_TOKEN secret
-  # (an npm automation token that can publish `justbetterauth`).
+  # A tag `vX.Y.Z` publishes to npm once every other job is green. No token: npm trusted publishing
+  # (OIDC) lets this workflow publish, and records provenance. It is configured on npmjs.com, in the
+  # package's settings (repository Say-Goodbi/JustBetterAuth, workflow ci.yml). See CONTRIBUTING.md.
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [checks, audit, integration, secrets]
@@ -102,18 +103,18 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      id-token: write # npm provenance
+      id-token: write # the OIDC token npm trusts
     steps:
       - uses: actions/checkout@v7
+      # Node 24 ships npm 11, which supports trusted publishing (npm >= 11.5.1).
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
       - run: corepack enable pnpm
       - run: pnpm install --frozen-lockfile
       - name: The tag must match package.json
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      # pnpm applies publishConfig.exports (built files) and runs prepack (the build).
-      - run: pnpm publish --no-git-checks --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # pnpm packs the published form (built files, publishConfig.exports applied; prepack builds);
+      # npm publishes it, since npm does the OIDC exchange.
+      - run: pnpm pack --pack-destination "$RUNNER_TEMP/pkg"
+      - run: npm publish "$RUNNER_TEMP"/pkg/justbetterauth-*.tgz --access public

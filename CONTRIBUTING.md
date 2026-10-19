@@ -48,9 +48,13 @@ pnpm audit --prod
 
 1. Set the version in `package.json` and move the "Unreleased" notes of [CHANGELOG.md](CHANGELOG.md) under that version and date. Commit on `main`.
 2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. CI runs every job on the tag, checks that the tag equals the `package.json` version, then publishes to npm with provenance. Nothing is published if a job fails.
+3. CI runs every job on the tag, checks that the tag equals the `package.json` version, then publishes to npm (provenance is recorded automatically). Nothing is published if a job fails.
 
-One-time setup: an npm automation token that can publish `justbetterauth`, stored as the `NPM_TOKEN` secret of the GitHub repository.
+CI publishes with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): no token is stored anywhere. One-time setup:
+
+1. Publish the first version by hand, because npm only lets you configure a trusted publisher on a package that exists: `pnpm pack` then `npm publish justbetterauth-X.Y.Z.tgz --access public`, logged in as the owner.
+2. On npmjs.com, open the package, **Settings**, **Trusted Publisher**, choose GitHub Actions and enter: owner `Say-Goodbi`, repository `JustBetterAuth`, workflow file `ci.yml`. Leave the environment empty.
+3. From then on, every `vX.Y.Z` tag publishes from CI. For tighter security, afterwards set the package's publishing access to "Require two-factor authentication and disallow tokens".
 
 ## Security issues
 
