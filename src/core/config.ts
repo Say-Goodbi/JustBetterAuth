@@ -1,0 +1,179 @@
+import { z } from 'zod'
+import { createSealer, type Sealer } from '../vault/seal'
+import { ConfigError } from './errors'
+
+// An origin is scheme + host + optional port: no path, no trailing slash.
+const origin = z.string().refine(
+  (value) => {
+    try {
+      return new URL(value).origin === value
+    } catch {
+      return false
+    }
+  },
+  { message: 'must be an origin such as https://example.com (no path, no trailing slash)' },
+)
+
+const optionsSchema = z
+  .object({
+    baseUrl: origin,
+    basePath: z
+      .string()
+      .regex(/^\/[A-Za-z0-9/_-]*[A-Za-z0-9_-]$/, 'must start with / and must not end with /')
+      .default('/api/auth'),
+    trustedOrigins: z.array(origin).default([]),
+    /** Opt in to a forwarded-for header; without it only the socket address is used. */
+    ipHeader: z
+      .object({
+        name: z
+          .string()
+          .regex(/^[A-Za-z0-9-]+$/)
+          .transform((name) => name.toLowerCase()),
+        trustedProxies: z.number().int().min(1).max(10),
+      })
+      .optional(),
+    /** Required to run the in-memory storage or Kv with NODE_ENV=production. */
+    acknowledgeSingleInstance: z.boolean().default(false),
+    /** Pages of the app that the emailed links open (relative to baseUrl). */
+    pages: z
+      .object({
+        verifyEmail: z
+          .string()
+          .regex(/^\/(?!\/)[A-Za-z0-9/_-]*$/, 'must be a path such as /verify-email')
+          .default('/verify-email'),
+        twoFactor: z
+          .string()
+          .regex(/^\/(?!\/)[A-Za-z0-9/_-]*$/, 'must be a path such as /two-factor')
+          .default('/two-factor'),
+        error: z
+          .string()
+          .regex(/^\/(?!\/)[A-Za-z0-9/_-]*$/, 'must be a path such as /auth-error')
+          .default('/auth-error'),
+        resetPassword: z
+          .string()
+          .regex(/^\/(?!\/)[A-Za-z0-9/_-]*$/, 'must be a path such as /reset-password')
+          .default('/reset-password'),
+      })
+      .prefault({}),
+    vault: z.object({
+      keys: z.record(z.string(), z.string()),
+      activeKeyVersion: z.number().int(),
+    }),
+    session: z
+      .object({
+        idleTtlSeconds: z
+          .number()
+          .int()
+          .min(60)
+          .default(7 * 24 * 3600),
+        absoluteTtlSeconds: z
+          .number()
+          .int()
+          .min(60)
+          .default(30 * 24 * 3600),
+        freshSeconds: z
+          .number()
+          .int()
+          .min(0)
+          .default(10 * 60),
+        cookieName: z
+          .string()
+          .regex(/^[A-Za-z0-9_-]+$/)
+          .default('jba_session'),
+      })
+      .prefault({}),
+    twoFactor: z
+      .object({
+        /** Shown in the authenticator app. Default: the host of `baseUrl`. */
+        issuer: z.string().trim().min(1).max(100).optional(),
+        /** Ask for the second factor after a provider sign-in too. Default: the provider owns MFA. */
+        applyToOAuthSignIn: z.boolean().default(false),
+      })
+      .strict()
+      .prefault({}),
+    emailPassword: z
+      .object({
+        enabled: z.boolean().default(true),
+        requireEmailVerification: z.boolean().default(true),
+        minPasswordLength: z.number().int().min(8).max(128).default(10),
+        maxPasswordLength: z.number().int().min(8).max(1024).default(128),
+        breachedPasswordCheck: z.union([z.literal('hibp'), z.literal(false)]).default('hibp'),
+        verificationTtlSeconds: z
+          .number()
+          .int()
+          .min(60)
+          .default(24 * 3600),
+        resetTtlSeconds: z.number().int().min(60).default(3600),
+      })
+      .prefault({}),
+  })
+  .strict()
+
+export type AuthOptions = z.input<typeof optionsSchema>
+
+export interface ResolvedConfig {
+  baseUrl: string
+  basePath: string
+  /** baseUrl plus any extra origins allowed on non-GET requests. */
+  trustedOrigins: string[]
+  secureCookies: boolean
+  ipHeader: { name: string; trustedProxies: number } | undefined
+  acknowledgeSingleInstance: boolean
+  pages: { verifyEmail: string; resetPassword: string; error: string; twoFactor: string }
+  sealer: Sealer
+  session: {
+    idleTtlSeconds: number
+    absoluteTtlSeconds: number
+    freshSeconds: number
+    /** Final cookie name: `__Host-` prefixed on https. */
+    cookieName: string
+  }
+  emailPassword: z.output<typeof optionsSchema>['emailPassword']
+  twoFactor: { issuer: string; applyToOAuthSignIn: boolean }
+}
+
+/** Validates user options and applies defaults. Throws ConfigError; never echoes secret values. */
+export function resolveConfig(input: unknown): ResolvedConfig {
+  const parsed = optionsSchema.safeParse(input)
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map(
+      (issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`,
+    )
+    throw new ConfigError(`Invalid JustBetterAuth configuration:\n${lines.join('\n')}`)
+  }
+  const options = parsed.data
+
+  if (options.session.absoluteTtlSeconds < options.session.idleTtlSeconds) {
+    throw new ConfigError('session.absoluteTtlSeconds must be at least session.idleTtlSeconds')
+  }
+  if (options.emailPassword.maxPasswordLength < options.emailPassword.minPasswordLength) {
+    throw new ConfigError('emailPassword.maxPasswordLength must be at least minPasswordLength')
+  }
+
+  const secureCookies = options.baseUrl.startsWith('https://')
+  const configuredName = options.session.cookieName
+  if (configuredName.startsWith('__Host-') && !secureCookies) {
+    throw new ConfigError('a __Host- cookie name requires an https baseUrl')
+  }
+  const cookieName =
+    secureCookies && !configuredName.startsWith('__Host-')
+      ? `__Host-${configuredName}`
+      : configuredName
+
+  return {
+    baseUrl: options.baseUrl,
+    basePath: options.basePath,
+    trustedOrigins: [...new Set([options.baseUrl, ...options.trustedOrigins])],
+    secureCookies,
+    ipHeader: options.ipHeader,
+    acknowledgeSingleInstance: options.acknowledgeSingleInstance,
+    pages: options.pages,
+    sealer: createSealer(options.vault),
+    session: { ...options.session, cookieName },
+    emailPassword: options.emailPassword,
+    twoFactor: {
+      issuer: options.twoFactor.issuer ?? new URL(options.baseUrl).host,
+      applyToOAuthSignIn: options.twoFactor.applyToOAuthSignIn,
+    },
+  }
+}

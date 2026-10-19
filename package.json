@@ -1,0 +1,136 @@
+{
+  "name": "justbetterauth",
+  "version": "0.0.1",
+  "packageManager": "pnpm@12.8.1",
+  "description": "Secure-by-default OAuth 2.1 client, sessions and token vault for TypeScript apps.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Say-Goodbi/JustBetterAuth.git"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./memory": "./src/adapters/memory/index.ts",
+    "./providers": "./src/providers/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./drizzle": "./src/adapters/drizzle/index.ts",
+    "./drizzle/schema": "./src/adapters/drizzle/schema.ts",
+    "./redis": "./src/adapters/redis/index.ts",
+    "./migrations/*": "./migrations/*",
+    "./nuxt": "./src/nuxt/module.ts",
+    "./nuxt/server": "./src/nuxt/runtime/server/utils/auth.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./memory": {
+        "types": "./dist/adapters/memory/index.d.ts",
+        "import": "./dist/adapters/memory/index.js"
+      },
+      "./providers": {
+        "types": "./dist/providers/index.d.ts",
+        "import": "./dist/providers/index.js"
+      },
+      "./testing": {
+        "types": "./dist/testing/index.d.ts",
+        "import": "./dist/testing/index.js"
+      },
+      "./drizzle": {
+        "types": "./dist/adapters/drizzle/index.d.ts",
+        "import": "./dist/adapters/drizzle/index.js"
+      },
+      "./drizzle/schema": {
+        "types": "./dist/adapters/drizzle/schema.d.ts",
+        "import": "./dist/adapters/drizzle/schema.js"
+      },
+      "./redis": {
+        "types": "./dist/adapters/redis/index.d.ts",
+        "import": "./dist/adapters/redis/index.js"
+      },
+      "./migrations/*": "./migrations/*",
+      "./nuxt": {
+        "types": "./dist/nuxt/module.d.ts",
+        "import": "./dist/nuxt/module.js"
+      },
+      "./nuxt/server": {
+        "types": "./dist/nuxt/runtime/server/utils/auth.d.ts",
+        "import": "./dist/nuxt/runtime/server/utils/auth.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "gen:migrations": "node scripts/generate-migrations.mjs",
+    "check:migrations": "node scripts/generate-migrations.mjs --check",
+    "check:pack": "node scripts/check-pack.mjs",
+    "check:size": "node scripts/check-size.mjs",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "jose": "^6.2.12",
+    "zod": "^4.6.5"
+  },
+  "peerDependencies": {
+    "@node-rs/argon2": "^2.0.0",
+    "drizzle-orm": "^0.45.0",
+    "h3": "^1.15.0",
+    "ioredis": "^6.0.0",
+    "nuxt": "^4.0.0",
+    "vitest": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@node-rs/argon2": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "ioredis": {
+      "optional": true
+    },
+    "nuxt": {
+      "optional": true
+    },
+    "h3": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@node-rs/argon2": "^2.2.1",
+    "@nuxt/kit": "^4.5.2",
+    "@types/node": "^24.13.4",
+    "drizzle-orm": "^0.45.3",
+    "ioredis": "^6.0.0",
+    "nuxt": "^4.5.2",
+    "postgres": "^3.4.9",
+    "publint": "0.3.24",
+    "rolldown": "1.2.12",
+    "tsdown": "0.23.0",
+    "typescript": "~6.0.0",
+    "vitest": "^4.1.11",
+    "vue": "^3.5.43"
+  }
+}

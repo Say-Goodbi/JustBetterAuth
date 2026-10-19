@@ -1,0 +1,113 @@
+# JustBetterAuth architecture
+
+How the library works inside: the flows, the vault, sessions and the security model. For installing and configuring it, see the [README](README.md).
+
+JustBetterAuth handles sign-up and sign-in (email and password, OAuth 2.1, TOTP two-step), sessions, and a **token vault**: the server can call a provider on a user's behalf at any time, without a request from that user.
+
+## Layout
+
+| Export                            | Contents                                                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `justbetterauth`                  | `createAuth`, errors, types                                                                              |
+| `justbetterauth/providers`        | `google`, `microsoft`, `github`, `spotify`, `linkedin`, `oidc` (any issuer, from its discovery document) |
+| `justbetterauth/drizzle`          | Postgres schema, `migrate()`, storage adapter                                                            |
+| `justbetterauth/redis`, `/memory` | short-lived key store (`Kv`); in-memory storage for tests                                                |
+| `justbetterauth/nuxt`             | Nuxt module: the handler at `/api/auth/**`, `useAuth()`, `getUserSession`, route middleware              |
+| `justbetterauth/testing`          | a mock OAuth provider and the storage conformance suite                                                  |
+
+The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `jose` and `zod`; everything else (AES-GCM, hashing, TOTP, PKCE) is Web Crypto. OAuth is implemented by hand: no auth framework or flow library. Secure defaults have no switch to turn them off.
+
+## OAuth
+
+- Authorization Code with **PKCE S256 on every flow**, always as a confidential client. Never an authorization server.
+- `state` is single-use (read and deleted from the `Kv`) and bound to the browser: the flow cookie holds a second secret whose hash is in the flow record, so a callback opened in another browser fails (login CSRF).
+- `nonce` and id_token verification (`jose`, provider key sets cached and refetched at most once a minute), the RFC 9207 `iss` check, exact redirect URIs (`${APP_BASE_URL}/api/auth/oauth/<provider>/callback`), a same-site `returnTo` only.
+- Outbound provider calls never follow redirects, time out after 10 s and read at most 1 MiB. A provider's error reaches the user as a code, never its description.
+
+**Sign-in decision**, first match wins:
+
+1. The provider account is linked and marked as a way to sign in: sign that user in. Its tokens replace the stored ones when they grant at least the stored scopes, or when the stored ones are dead (`needs_reauth`), so signing in again repairs a lost connection.
+2. It is linked for data only: refused (`ACCOUNT_NOT_LOGIN_IDENTITY`).
+3. The provider vouches for the email and it matches a user: linked and signed in, with the takeover guard below. A user with two-step sign-in is never linked this way.
+4. The email matches but the provider does not vouch for it: refused (`EMAIL_EXISTS_UNTRUSTED`).
+5. Otherwise a new user (verified only if the provider vouches for the email).
+
+**Linking** (`intent=link`) adds an account to the signed-in user: several per provider, at most one per provider used to sign in. It needs a session, not a recent sign-in; making the account a way to sign in does.
+
+**Takeover guard:** when a vouched-for sign-in matches a user whose email was never verified (someone may have registered the address first), that user's password, sessions, links, other accounts, two-step secrets and profile are wiped before the real owner takes it over.
+
+| Provider     | Identity        | Email trusted when                  | Refresh                                |
+| ------------ | --------------- | ----------------------------------- | -------------------------------------- |
+| Google       | id_token `sub`  | `email_verified`                    | yes, offline access asked when linking |
+| Microsoft    | `${tid}:${oid}` | `xms_edov` is true                  | rotates; tenant configurable           |
+| GitHub       | numeric user id | primary and verified                | when the app has expiring tokens on    |
+| Spotify      | user id         | never                               | rotates                                |
+| LinkedIn     | id_token `sub`  | `email_verified`                    | sign-in only                           |
+| Generic OIDC | `sub`           | `email_verified`, unless configured | per issuer                             |
+
+## Vault
+
+`auth.vault.getAccessToken({ userId, provider, accountId? })` and `withAccessToken(…)` give a fetcher a valid token, from any process, with no session needed.
+
+- **Encryption:** AES-256-GCM, fresh 96-bit IV, versioned keys from the environment (`VAULT_KEYS`), additional data `${rowId}:${column}` so a ciphertext moved to another row or column does not open. `reencryptAll()` migrates to a new key. `seal` and `open` serve the app's own secrets (the users' API keys).
+- **Refresh:** single-flight per account: one in-process promise plus a distributed lock in the `Kv`, and the row read again under the lock. Ten concurrent reads of an expired token make one refresh request. A rotated refresh token is stored before the lock is released; a refused one marks the account `needs_reauth`, only if nobody refreshed it meanwhile.
+- **Selection and scopes:** an account is chosen explicitly when a user has several; a token missing a widget's scope is `SCOPE_MISSING` before any provider call.
+- Unlinking or deleting a user revokes the grant at the provider (best effort). Tokens are never returned by the API, put in hooks, errors or logs.
+
+## Sessions
+
+- 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie (`__Host-` and `Secure` on https); only its SHA-256 is stored. Sliding idle expiry under an absolute cap; listable and revocable.
+- A new token on sign-in, completing two-step, password change or reset, linking, and turning two-step on or off. A reset or a password change ends every other session.
+- **Recent sign-in:** password change, two-step changes, choosing a sign-in account and unlinking need a session created in the last `SESSION_FRESH_SECONDS` (5 minutes); otherwise `REAUTH_REQUIRED` and the app asks to confirm it is you.
+- **CSRF:** every non-GET request must carry an `Origin` equal to the app's (or `Sec-Fetch-Site: same-origin`). The app's own API applies the same rule.
+
+## Passwords and two-step
+
+- argon2id (at least OWASP's minimum, raised on sign-in when the parameters change), 10-128 characters, no composition rules, NFKC-normalized. Optional breached-password check (Have I Been Pwned, by hash prefix).
+- Sign-up, forgot-password and resend always answer the same, and an unknown email still pays a full hash: no enumeration by answer or timing.
+- TOTP (RFC 6238, 6 digits, ±1 step, a step accepted once), secret sealed in the vault; ten single-use backup codes (about 79 bits each), shown once. Turning it off or making new codes needs the password, or a code for an account without one.
+
+## Rate limits
+
+Fixed windows in the `Kv`, per client address (IPv6 by /64) and per identifier: sign-in 10 per 15 min per address and 5 per account; sign-up 5 an hour per address; mail 3 an hour per address; OAuth start 30 a minute. Answers carry `Retry-After`. The client address is the socket's unless the app declares how many proxies it trusts.
+
+## Logging
+
+One redacting logger: values under keys like `token`, `secret`, `password`, `cookie`, `code`, `state`, and anything shaped like a JWT, never reach the output.
+
+## HTTP routes
+
+Mounted under the app's base path (the dashboard uses `/api/auth`). JSON in and out; every non-GET request passes the origin check.
+
+| Route                                                                          | Purpose                                                                   |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `POST /sign-up/email`, `POST /sign-in/email`, `POST /sign-out`, `GET /session` | email and password; sign-in answers with a two-step challenge when needed |
+| `POST /email/send-verification`, `POST /email/verify`                          | email confirmation                                                        |
+| `POST /password/forgot`, `/password/reset`, `/password/change`                 | password recovery and change                                              |
+| `GET /oauth/:provider/start`, `GET /oauth/:provider/callback`                  | OAuth sign-in (`intent=login`) and linking (`intent=link`)                |
+| `GET /accounts`, `PATCH /accounts/:id`, `DELETE /accounts/:id`                 | linked accounts: rename, use to sign in, unlink                           |
+| `GET /sessions`, `DELETE /sessions/:id`, `POST /sessions/revoke-others`        | sessions                                                                  |
+| `POST /two-factor/enable`, `/confirm`, `/verify`, `/disable`, `/backup-codes`  | two-step sign-in                                                          |
+
+The same operations exist on the server as `auth.api` (`getSession`, `listAccounts`, `unlinkAccount`, `revokeAllSessions`, `createUser`, `deleteUser`, `cleanup`…), and `auth.openapi()` describes the routes for an OpenAPI document.
+
+## Hooks
+
+`user.created`, `session.created`, `session.revoked`, `account.linked`, `account.unlinked`, `account.needsReauth`, `authorize.signIn` (can refuse a sign-in), `password.changed`, `twoFactor.enabled`, `twoFactor.disabled`. Hook payloads never contain a token or a secret; a failing hook is logged and does not break the request, except `authorize.signIn`.
+
+## Compared with Better Auth
+
+Measured against better-auth 1.7.7 with default options and a faked GitHub (`scripts/comparison-check.mjs`):
+
+|                                                  | Better Auth (defaults)            | JustBetterAuth                               |
+| ------------------------------------------------ | --------------------------------- | -------------------------------------------- |
+| Provider tokens at rest                          | plaintext unless an option is set | always encrypted                             |
+| Token for a user and provider, without a request | not possible by provider          | `vault.getAccessToken({ userId, provider })` |
+| Ten concurrent reads of an expired token         | ten refresh requests              | one                                          |
+| Rate limits outside production                   | off                               | on                                           |
+
+## Known limitations
+
+- Someone can register another person's address with their own password; they cannot sign in until the address is verified, and a reset or a vouched-for sign-in takes it back.
+- Reset and verification links are not unique per user in the database: two simultaneous requests can leave two live links, each single-use and short-lived.
+- The in-memory storage is for tests and single-instance demos only; production refuses it unless acknowledged.

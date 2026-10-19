@@ -1,0 +1,43 @@
+import type { ResolvedConfig } from '../../core/config'
+import type { AuthRoute } from '../handler'
+import { changePassword, forgotPassword, resetPassword } from './password'
+import { sendVerification, verifyEmail } from './email'
+import { deleteAccount, getAccounts, patchAccount } from './accounts'
+import { confirmTwoFactor, enableTwoFactor } from './two-factor-enroll'
+import { disableTwoFactor, regenerateBackupCodes } from './two-factor-manage'
+import { verifyTwoFactor } from './two-factor-verify'
+import { oauthCallback, oauthStart } from './oauth'
+import { getSession, signOut } from './session'
+import { listSessions, revokeOtherSessions, revokeSession } from './sessions'
+import { signIn } from './sign-in'
+import { signUp } from './sign-up'
+
+/** Routes for the enabled features. A disabled feature answers 404, as if it did not exist. */
+export function builtInRoutes(config: ResolvedConfig): AuthRoute[] {
+  const routes: AuthRoute[] = [
+    signOut,
+    getSession,
+    listSessions,
+    revokeSession,
+    revokeOtherSessions,
+  ]
+  routes.push(oauthStart, oauthCallback, getAccounts, patchAccount, deleteAccount)
+  routes.push(
+    enableTwoFactor,
+    confirmTwoFactor,
+    verifyTwoFactor,
+    disableTwoFactor,
+    regenerateBackupCodes,
+  )
+  if (config.emailPassword.enabled)
+    routes.push(
+      signUp,
+      signIn,
+      sendVerification,
+      verifyEmail,
+      forgotPassword,
+      resetPassword,
+      changePassword,
+    )
+  return routes
+}

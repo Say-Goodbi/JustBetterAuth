@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to JustBetterAuth. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [semantic versioning](https://semver.org/): before `1.0`, a minor version may break the API, and the break is listed here under **Changed** or **Removed**.
+
+## Unreleased
+
+Not published to npm yet. Used through the pnpm workspace by the Dashboard app and `examples/nuxt-minimal`.
+
+### Changed
+
+- `useAuth().accounts.link(provider, { selectAccount: true })` (and `signIn.oauth`) ask the provider for its account picker; `github()` now sends `prompt=select_account` for it, as Google, Microsoft and Spotify already did. Without it, a person still signed in at the provider is linked again to the same account at once, with no screen.
+- Linking an account (`intent=link`) needs a session but no longer a recent sign-in: a linked account only carries data, and making it a sign-in account still needs a recent sign-in. Asking people to sign in again before every link sent them in circles, above all those without a password.
+- `PublicUser.hasPassword`: false for a user who signed up through a provider, so an app can ask for a code (two-step changes) or a provider (signing in again) instead of a password they do not have.
+- Signing in with an existing OAuth account stores that sign-in's tokens when they grant at least the stored scopes, or when the account is `needs_reauth`, which becomes `active` again. Before, the fresh tokens were dropped, so signing in never repaired a lost connection (and GitHub, which keeps 10 tokens per user and app, revoked the stored one after enough sign-ins).
+- **Breaking:** `github()` loses `expiringTokens` and always refreshes: an app with token expiration on at GitHub used to die after 8 hours unless the option matched the setting.
+- `GET /oauth/:provider?intent=link` without a session or a recent login now redirects to `pages.error?code=UNAUTHENTICATED|REAUTH_REQUIRED&returnTo=…` instead of answering JSON, since the start is a browser navigation.
+- An OAuth callback the provider refused logs `warn oauth.provider_refused { provider, providerError }` (the provider's error code only, never its description), so the generic `OAUTH_PROVIDER_ERROR` page can be diagnosed from the server log.
+
+### Added
+
+- `createAuth`: one validated configuration (Zod), a Web-standard `handler(Request): Response`, `auth.api`, `auth.vault` and `auth.openapi()`.
+- OAuth 2.1 client written by hand: authorization code with PKCE S256 on every flow, `state` bound to the browser by a flow cookie, `nonce` and id_token verification with `jose`, the RFC 9207 `iss` check, exact redirect URIs. Sign-in and account linking (`intent=login|link`), several accounts per provider, at most one sign-in account per provider, auto-link only on a trusted email with a pre-account takeover guard.
+- Providers: Google, Microsoft, GitHub, Spotify, LinkedIn (sign-in) and generic OIDC from a discovery URL.
+- Token vault: AES-256-GCM with versioned keys and AAD `${rowId}:${column}`, `getAccessToken({ userId, provider, accountId? })` with explicit account selection, single-flight refresh with a distributed lock, refresh-token rotation, `needs_reauth`, `withAccessToken` with one retry, `seal`/`open` for the app's own secrets, `reencryptAll` after a key rotation, best-effort revocation at the provider on unlink and user deletion, for providers with a revocation endpoint (Google, GitHub, LinkedIn, OIDC when its discovery lists one; not Microsoft or Spotify).
+- Email and password: argon2id, email verification, password reset and change, breached-password check (HIBP k-anonymity), NFKC normalization, generic answers against enumeration.
+- TOTP two-factor sign-in with backup codes.
+- Sessions: hashed opaque tokens, sliding idle expiry under an absolute cap, rotation on privilege changes, listing and revocation.
+- Rate limits per client address (IPv6 by /64) and per identifier, in the Kv store.
+- Storage adapters: Drizzle on PostgreSQL (schema and readable SQL migrations, `migrate(db)`), Redis for ephemeral keys, in-memory for tests and single-instance demos; a storage conformance suite.
+- Nuxt module: the catch-all handler, `getUserSession` / `requireUserSession` / `requireFreshSession` / `useServerAuth`, the `useAuth()` composable, `useReturnTo()` (a same-site `?returnTo` path, never an open redirect), the `auth` and `guest` route middleware.
+- Testing helpers: an in-process mock OAuth provider.
+- Typed lifecycle hooks and a `sendEmail` callback.
+- `auth.api.createUser` for seeds and scripts: the sign-up's password policy, breach check and hash, no mail.
+- A publishable build: ESM JavaScript and declarations in `dist/` (tsdown, one file per source file), selected by `publishConfig.exports` when packed; `check:pack` checks the tarball (only the build and the paperwork, every entry importable outside the workspace, publint and attw clean). The Nuxt module needs only the `nuxt` peer (it imports `nuxt/kit`).
