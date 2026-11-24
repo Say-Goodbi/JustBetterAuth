@@ -58,7 +58,7 @@ The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `
 
 - 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie (`__Host-` and `Secure` on https); only its SHA-256 is stored. Sliding idle expiry under an absolute cap; listable and revocable.
 - A new token on sign-in, completing two-step, password change or reset, linking, and turning two-step on or off. A reset or a password change ends every other session.
-- **Recent sign-in:** password change, two-step changes, choosing a sign-in account and unlinking need a session created in the last `SESSION_FRESH_SECONDS` (5 minutes); otherwise `REAUTH_REQUIRED` and the app asks to confirm it is you.
+- **Recent sign-in:** password change, two-step changes, choosing a sign-in account and unlinking need a session created in the last `session.freshSeconds` (default 10 minutes); otherwise `REAUTH_REQUIRED` and the app asks to confirm it is you.
 - **CSRF:** every non-GET request must carry an `Origin` equal to the app's (or `Sec-Fetch-Site: same-origin`). The app's own API applies the same rule.
 
 ## Passwords and two-step

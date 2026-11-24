@@ -131,9 +131,13 @@ export interface AuthOptions {
   vault: { keys: Record<string, string>; activeKeyVersion: number }
   emailPassword?: EmailPasswordOptions
   session?: {
+    /** Sign-out after this long without a request (sliding). Default 7 days. */
     idleTtlSeconds?: number
+    /** Hard cap on a session's life, whatever its activity. Default 30 days. */
     absoluteTtlSeconds?: number
+    /** How long after signing in a session counts as a recent sign-in. Default 600 (10 minutes). */
     freshSeconds?: number
+    /** `__Host-` is added on https. Default `jba_session`. */
     cookieName?: string
   }
   /** Delivery is best effort: the library never waits for it on the response path. */
