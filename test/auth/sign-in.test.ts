@@ -123,18 +123,41 @@ describe('POST /sign-in/email', () => {
     expect(await t.storage.sessions.listByUser(user.id)).toEqual([])
   })
 
-  it('limits attempts per client address and per account address', async () => {
+  it('limits wrong passwords per account and address without locking the owner out', async () => {
     const t = setup()
     await t.signUpVerified()
     const bad = { ...creds, password: 'wrong password!' }
+    const attacker = '203.0.113.7'
     for (let i = 0; i < 5; i++)
+      expect((await t.call('POST', '/sign-in/email', { body: bad, ip: attacker })).status).toBe(401)
+    // The attacker's address is done with this account, even with the right password...
+    expect((await t.call('POST', '/sign-in/email', { body: creds, ip: attacker })).status).toBe(429)
+    // ...but the owner, from their own address, still signs in.
+    expect((await t.call('POST', '/sign-in/email', { body: creds, ip: '198.51.100.1' })).status).toBe(
+      200,
+    )
+  })
+
+  it('does not count successful sign-ins against the account', async () => {
+    const t = setup()
+    await t.signUpVerified()
+    for (let i = 0; i < 8; i++)
+      expect((await t.call('POST', '/sign-in/email', { body: creds })).status).toBe(200)
+  })
+
+  it('caps wrong passwords per account across all addresses', async () => {
+    const t = setup()
+    await t.signUpVerified()
+    const bad = { ...creds, password: 'wrong password!' }
+    for (let i = 0; i < 30; i++)
       expect(
         (await t.call('POST', '/sign-in/email', { body: bad, ip: `198.51.100.${i}` })).status,
       ).toBe(401)
-    // sixth attempt on the same account from yet another address
-    const byAccount = await t.call('POST', '/sign-in/email', { body: creds, ip: '198.51.100.99' })
-    expect(byAccount.status).toBe(429)
+    const next = await t.call('POST', '/sign-in/email', { body: creds, ip: '198.51.100.99' })
+    expect(next.status).toBe(429)
+  })
 
+  it('limits attempts per client address', async () => {
     const u = setup()
     for (let i = 0; i < 10; i++)
       await u.call('POST', '/sign-in/email', {
@@ -155,15 +178,11 @@ describe('POST /sign-in/email', () => {
       'Ada@example.com',
       'aDa@example.com',
     ]
-    for (const [i, email] of spellings.entries()) {
-      await t.call('POST', '/sign-in/email', {
-        body: { email, password: 'wrong password!' },
-        ip: `198.51.100.${i + 1}`,
-      })
+    for (const email of spellings) {
+      await t.call('POST', '/sign-in/email', { body: { email, password: 'wrong password!' } })
     }
     const r = await t.call('POST', '/sign-in/email', {
       body: { email: 'ada@example.com', password: 'wrong password!' },
-      ip: '198.51.100.250',
     })
     expect(r.status).toBe(429)
   })
