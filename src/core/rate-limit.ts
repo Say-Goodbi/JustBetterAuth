@@ -21,20 +21,31 @@ export interface RateLimiter {
   hit(rule: RateRule, key: string): Promise<RateResult>
   /** Like `hit` but throws RATE_LIMITED (with retryAfterSeconds) when over the limit. */
   enforce(rule: RateRule, key: string): Promise<void>
+  /** Throws RATE_LIMITED when the limit is already used up, without counting a hit. */
+  check(rule: RateRule, key: string): Promise<void>
 }
 
 /** Fixed-window counters in the Kv. Blocked attempts still count, so hammering does not help. */
 export function createRateLimiter(kv: Kv, clock: Clock): RateLimiter {
-  async function hit(rule: RateRule, key: string): Promise<RateResult> {
+  const windowOf = (rule: RateRule) => {
     const windowMs = rule.windowSeconds * 1000
     const nowMs = clock().getTime()
     const bucket = Math.floor(nowMs / windowMs)
-    const count = await kv.incr(`rl:${rule.name}:${key}:${bucket}`, windowMs)
+    return { windowMs, bucket, retryAfterSeconds: ((bucket + 1) * windowMs - nowMs) / 1000 }
+  }
+  const bucketKey = (rule: RateRule, key: string, bucket: number) =>
+    `rl:${rule.name}:${key}:${bucket}`
+  const limited = (retryAfterSeconds: number) =>
+    new AuthError('RATE_LIMITED', undefined, { retryAfterSeconds })
+
+  async function hit(rule: RateRule, key: string): Promise<RateResult> {
+    const { windowMs, bucket, retryAfterSeconds } = windowOf(rule)
+    const count = await kv.incr(bucketKey(rule, key, bucket), windowMs)
     return {
       allowed: count <= rule.limit,
       count,
       remaining: Math.max(0, rule.limit - count),
-      retryAfterSeconds: ((bucket + 1) * windowMs - nowMs) / 1000,
+      retryAfterSeconds,
     }
   }
 
@@ -42,11 +53,12 @@ export function createRateLimiter(kv: Kv, clock: Clock): RateLimiter {
     hit,
     async enforce(rule, key) {
       const result = await hit(rule, key)
-      if (!result.allowed) {
-        throw new AuthError('RATE_LIMITED', undefined, {
-          retryAfterSeconds: result.retryAfterSeconds,
-        })
-      }
+      if (!result.allowed) throw limited(result.retryAfterSeconds)
+    },
+    async check(rule, key) {
+      const { bucket, retryAfterSeconds } = windowOf(rule)
+      const count = Number((await kv.get(bucketKey(rule, key, bucket))) ?? 0)
+      if (count >= rule.limit) throw limited(retryAfterSeconds)
     },
   }
 }

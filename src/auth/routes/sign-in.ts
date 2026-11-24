@@ -14,7 +14,13 @@ import { toPublicSession, toPublicUser } from '../views'
 const body = z.object({ email: z.string().max(320), password: z.string().max(1024) })
 
 export const SIGN_IN_IP_RULE = { name: 'sign-in:ip', limit: 10, windowSeconds: 15 * 60 }
-export const SIGN_IN_EMAIL_RULE = { name: 'sign-in:email', limit: 5, windowSeconds: 15 * 60 }
+/**
+ * Wrong passwords for one account from one client address. Keyed on both, so a stranger who only
+ * knows the address cannot lock its owner out: they only use up their own bucket.
+ */
+export const SIGN_IN_EMAIL_IP_RULE = { name: 'sign-in:email-ip', limit: 5, windowSeconds: 15 * 60 }
+/** Wrong passwords for one account from all addresses: caps guessing spread over many clients. */
+export const SIGN_IN_EMAIL_RULE = { name: 'sign-in:email', limit: 30, windowSeconds: 3600 }
 
 export const signIn: AuthRoute = {
   method: 'POST',
@@ -34,11 +40,18 @@ export const signIn: AuthRoute = {
       await deps.verifier.verify(null, input.password) // same work as an unknown address
       throw new AuthError('INVALID_CREDENTIALS')
     }
-    await deps.limiter.enforce(SIGN_IN_EMAIL_RULE, email)
+    // Only wrong passwords count against the account, so the owner signing in uses up nothing.
+    const emailIpKey = `${email}|${ipKey(context.ip)}`
+    await deps.limiter.check(SIGN_IN_EMAIL_IP_RULE, emailIpKey)
+    await deps.limiter.check(SIGN_IN_EMAIL_RULE, email)
 
     const user = await deps.storage.users.byEmail(email)
     const valid = await deps.verifier.verify(user?.passwordHash ?? null, input.password)
-    if (!user || !valid) throw new AuthError('INVALID_CREDENTIALS')
+    if (!user || !valid) {
+      await deps.limiter.hit(SIGN_IN_EMAIL_IP_RULE, emailIpKey)
+      await deps.limiter.hit(SIGN_IN_EMAIL_RULE, email)
+      throw new AuthError('INVALID_CREDENTIALS')
+    }
     if (deps.config.emailPassword.requireEmailVerification && user.emailVerifiedAt === null) {
       throw new AuthError('EMAIL_NOT_VERIFIED')
     }

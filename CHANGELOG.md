@@ -8,6 +8,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Changed
 
+- Email and password sign-in no longer lets a stranger lock an account: the per-account limit counted every attempt from any address, so five junk tries every 15 minutes kept the owner out. Only wrong passwords count now, 5 per 15 minutes per account and client address, plus 30 an hour per account across all addresses. `RateLimiter` gains `check()`, which tests a limit without counting a hit.
 - `useAuth().accounts.link(provider, { selectAccount: true })` (and `signIn.oauth`) ask the provider for its account picker; `github()` now sends `prompt=select_account` for it, as Google, Microsoft and Spotify already did. Without it, a person still signed in at the provider is linked again to the same account at once, with no screen.
 - Linking an account (`intent=link`) needs a session but no longer a recent sign-in: a linked account only carries data, and making it a sign-in account still needs a recent sign-in. Asking people to sign in again before every link sent them in circles, above all those without a password.
 - `PublicUser.hasPassword`: false for a user who signed up through a provider, so an app can ask for a code (two-step changes) or a provider (signing in again) instead of a password they do not have.
