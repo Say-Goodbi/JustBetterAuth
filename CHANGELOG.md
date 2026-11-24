@@ -8,6 +8,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Changed
 
+- Unlinking an account deletes it first and tells the provider afterwards, outside the per-user lock. The provider call could outlast the 10 s lock, so two unlinks at once could both pass the "last way to sign in" check and leave a user with no way to sign in. The `account.unlinked` hook still runs after the provider call.
 - Email and password sign-in no longer lets a stranger lock an account: the per-account limit counted every attempt from any address, so five junk tries every 15 minutes kept the owner out. Only wrong passwords count now, 5 per 15 minutes per account and client address, plus 30 an hour per account across all addresses. `RateLimiter` gains `check()`, which tests a limit without counting a hit.
 - `useAuth().accounts.link(provider, { selectAccount: true })` (and `signIn.oauth`) ask the provider for its account picker; `github()` now sends `prompt=select_account` for it, as Google, Microsoft and Spotify already did. Without it, a person still signed in at the provider is linked again to the same account at once, with no screen.
 - Linking an account (`intent=link`) needs a session but no longer a recent sign-in: a linked account only carries data, and making it a sign-in account still needs a recent sign-in. Asking people to sign in again before every link sent them in circles, above all those without a password.

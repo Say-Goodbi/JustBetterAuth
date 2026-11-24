@@ -197,6 +197,39 @@ describe('DELETE /accounts/:id', () => {
     expect(JSON.stringify(t.logs)).not.toMatch(/mock-at-|mock-rt-/)
   })
 
+  it('calls the provider only after the account is gone and the user lock is released', async () => {
+    // A slow provider (two 10 s timeouts) outlives the 10 s lock: holding the lock across the call
+    // let a second unlink pass the last-login-method check while the first was still revoking.
+    let tester: Tester | undefined
+    let userId = ''
+    let accountId = ''
+    const seen: Array<{ rowGone: boolean; lockFree: boolean }> = []
+    const t = await setupOAuth(
+      {},
+      {
+        fetch: (async (url: string, init?: RequestInit) => {
+          if (String(url).includes('/revoke')) {
+            seen.push({
+              rowGone: (await tester!.storage.accounts.byId(accountId)) === null,
+              lockFree: (await tester!.kv.get(`lock:accounts:${userId}`)) === null,
+            })
+          }
+          return tester!.mock.fetch(url, init)
+        }) as never,
+      },
+    )
+    tester = t
+    const { user, cookie } = await t.passwordUser()
+    const linked = await t.link(cookie, 'g-1')
+    const [account] = await t.storage.accounts.listByUser(user.id)
+    userId = user.id
+    accountId = account!.id
+    const r = await t.call('DELETE', `/accounts/${accountId}`, { cookie: linked.sessionCookie })
+    expect(r.status).toBe(200)
+    expect(seen).toHaveLength(2)
+    expect(seen.every((s) => s.rowGone && s.lockFree)).toBe(true)
+  })
+
   it('refuses the last way to sign in (S20), then allows it once there is a password', async () => {
     const t = await setupOAuth()
     const { user, account, cookie } = await oauthOnly(t)
