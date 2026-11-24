@@ -22,17 +22,16 @@ async function oauthUserWithTwoFactor(overrides: Parameters<typeof setupOAuth>[1
 }
 
 describe('provider sign-in and two-factor', () => {
-  it('by default the provider owns multi-factor: a direct session', async () => {
-    const { t } = await oauthUserWithTwoFactor()
+  it('with applyToOAuthSignIn: false the provider owns multi-factor: a direct session', async () => {
+    const { t } = await oauthUserWithTwoFactor({ twoFactor: { applyToOAuthSignIn: false } })
     const r = await t.signIn(ADA)
     expect(r.response.headers.get('location')).toBe('http://localhost:8080/')
     expect(r.sessionCookie).toBeDefined()
   })
 
-  it('with applyToOAuthSignIn it asks for the second factor first, and only then signs in', async () => {
+  it('by default it asks for the second factor first, and only then signs in', async () => {
     const methods: string[] = []
     const { t, user, secret } = await oauthUserWithTwoFactor({
-      twoFactor: { applyToOAuthSignIn: true },
       hooks: { 'session.created': (e) => void methods.push(e.method) },
     })
     methods.length = 0
