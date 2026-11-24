@@ -42,6 +42,39 @@ describe('POST /password/forgot', () => {
     expect(t.mails.map((m) => m.to)).toEqual(['ada@example.com'])
   })
 
+  it('answers a known address before writing its link, so timing does not tell it apart', async () => {
+    const t = setup()
+    await t.signUpVerified()
+    await t.mailed()
+    t.mails.length = 0
+    const create = t.storage.verifications.create
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    t.storage.verifications.create = async (row) => {
+      await gate
+      return create(row)
+    }
+    const r = await t.call('POST', '/password/forgot', { body: { email: creds.email } })
+    expect(r.json).toEqual({ status: 'reset_sent' })
+    expect(t.mails).toEqual([]) // the link is still being written
+    release()
+    await t.mailed()
+    expect(t.mails[0]!.type).toBe('reset_password')
+  })
+
+  it('still answers when the link cannot be written, and logs it without the token', async () => {
+    const t = setup()
+    await t.signUpVerified()
+    t.storage.verifications.create = async () => {
+      throw new Error('database down')
+    }
+    const r = await t.call('POST', '/password/forgot', { body: { email: creds.email } })
+    expect(r.json).toEqual({ status: 'reset_sent' })
+    await vi.waitFor(() =>
+      expect(t.logs.some((l) => l.event === 'email.link_failed')).toBe(true),
+    )
+  })
+
   it('a new link invalidates the previous one', async () => {
     const { t, token: first } = await requested()
     await t.call('POST', '/password/forgot', { body: { email: creds.email } })

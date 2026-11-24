@@ -7,7 +7,7 @@ import { ipKey } from '../../core/rate-limit'
 import { preparePassword } from '../../password/policy'
 import type { AuthRoute } from '../handler'
 import { parseBody } from '../parse'
-import { consumeToken, issueToken } from '../tokens'
+import { consumeToken, mailLinkInBackground } from '../tokens'
 
 const forgotBody = z.object({ email: z.string().max(320) })
 const resetBody = z.object({ token: z.string().min(1).max(200), newPassword: z.string().max(1024) })
@@ -30,22 +30,7 @@ export const forgotPassword: AuthRoute = {
     await deps.limiter.enforce(FORGOT_ADDRESS_RULE, email)
 
     const user = await deps.storage.users.byEmail(email)
-    if (user) {
-      const issued = await issueToken(deps.storage, deps.clock, {
-        userId: user.id,
-        type: 'reset_password',
-        ttlSeconds: deps.config.emailPassword.resetTtlSeconds,
-      })
-      const url = new URL(deps.config.pages.resetPassword, deps.config.baseUrl)
-      url.searchParams.set('token', issued.token)
-      deps.sendEmail({
-        type: 'reset_password',
-        to: user.email,
-        user: { id: user.id, ...(user.name ? { name: user.name } : {}) },
-        url: url.toString(),
-        expiresAt: issued.expiresAt,
-      })
-    }
+    if (user) mailLinkInBackground(deps, user, 'reset_password')
     return jsonResponse(200, { status: 'reset_sent' })
   },
 }
