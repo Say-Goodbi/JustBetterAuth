@@ -127,23 +127,33 @@ async function updateAccountLocked(
 }
 
 /**
- * Tells the provider to drop the grant (best effort: an unreachable or unsupporting provider never
- * blocks unlinking), then forgets the account. The last way to sign in cannot be removed.
+ * Forgets the account, then tells the provider to drop the grant (best effort: an unreachable or
+ * unsupporting provider never blocks unlinking). The last way to sign in cannot be removed.
  */
 export async function unlinkAccount(deps: Deps, userId: string, accountId: string): Promise<void> {
-  return withUserLock(deps, userId, () => unlinkAccountLocked(deps, userId, accountId))
-}
-
-async function unlinkAccountLocked(deps: Deps, userId: string, accountId: string): Promise<void> {
-  const account = await owned(deps, userId, accountId)
-  await assertKeepsALoginMethod(deps, userId, account)
+  // The provider call happens after the lock is released: it can take two 10 s timeouts, longer
+  // than the lock lives, and a lock that expires mid-unlink lets a second unlink pass the check.
+  const account = await withUserLock(deps, userId, () =>
+    unlinkAccountLocked(deps, userId, accountId),
+  )
   await revokeAtProvider(deps, account)
-  await deps.storage.accounts.delete(account.id)
   await deps.runHook('account.unlinked', {
     userId,
     accountId: account.id,
     provider: account.provider,
   })
+}
+
+/** Checks and deletes under the user lock; returns the deleted row so its grant can be revoked. */
+async function unlinkAccountLocked(
+  deps: Deps,
+  userId: string,
+  accountId: string,
+): Promise<Account> {
+  const account = await owned(deps, userId, accountId)
+  await assertKeepsALoginMethod(deps, userId, account)
+  await deps.storage.accounts.delete(account.id)
+  return account
 }
 
 /** Refresh token first (it also ends the access token at most providers), then the access token. */
