@@ -441,3 +441,67 @@ describe('callback: secrets stay out of the logs (S10)', () => {
     }
   })
 })
+
+describe('the flow cookie with several flows under way', () => {
+  const flowCookieOf = (response: Response) =>
+    response.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('jba_flow='))
+      ?.split(';')[0]
+
+  it('two tabs: each start adds to the cookie, and each callback succeeds', async () => {
+    const t = await setupOAuth()
+    const first = await t.start()
+    const second = await t.start('', first.flowCookie)
+    expect(second.flowCookie).toMatch(/^jba_flow=[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/)
+
+    // The first tab finishes: it signs in, and the cookie keeps only the second tab's flow.
+    const a = t.mock.authorize(first.location!, ADA)
+    const done = await t.callback({ code: a.code, state: a.state, iss: a.iss }, second.flowCookie)
+    expect(done.response.headers.get('location')).toBe('http://localhost:8080/')
+    const left = flowCookieOf(done.response)!
+    expect(left).toMatch(/^jba_flow=[A-Za-z0-9_-]{43}$/)
+    expect(second.flowCookie).toContain(left.split('=')[1]!)
+
+    // The second tab finishes with what is left; the cookie is then cleared.
+    const b = t.mock.authorize(second.location!, ADA)
+    const doneToo = await t.callback({ code: b.code, state: b.state, iss: b.iss }, left)
+    expect(doneToo.response.headers.get('location')).toBe('http://localhost:8080/')
+    expect(flowCookieOf(doneToo.response)).toBe('jba_flow=')
+  })
+
+  it('another site sending the browser to start does not break a flow in progress', async () => {
+    const t = await setupOAuth()
+    const mine = await t.start()
+    // A forced start adds a flow beside ours instead of replacing it.
+    let cookie = mine.flowCookie!
+    const forced = await t.start('', cookie)
+    cookie = forced.flowCookie!
+    expect(cookie.split('=')[1]!.split('.')).toHaveLength(2)
+    const a = t.mock.authorize(mine.location!, ADA)
+    const done = await t.callback({ code: a.code, state: a.state, iss: a.iss }, cookie)
+    expect(done.response.headers.get('location')).toBe('http://localhost:8080/')
+  })
+
+  it('keeps at most three flows: the oldest is dropped', async () => {
+    const t = await setupOAuth()
+    const oldest = await t.start()
+    let cookie = oldest.flowCookie!
+    for (let i = 0; i < 3; i++) cookie = (await t.start('', cookie)).flowCookie!
+    expect(cookie.split('=')[1]!.split('.')).toHaveLength(3)
+    const a = t.mock.authorize(oldest.location!, ADA)
+    const r = await t.callback({ code: a.code, state: a.state, iss: a.iss }, cookie)
+    expect(errorCodeOf(r.response)).toBe('OAUTH_STATE_INVALID')
+  })
+
+  it('a callback with an unknown state leaves the cookie alone', async () => {
+    const t = await setupOAuth()
+    const started = await t.start()
+    const r = await t.callback({ code: 'x', state: 'A'.repeat(43) }, started.flowCookie)
+    expect(errorCodeOf(r.response)).toBe('OAUTH_STATE_INVALID')
+    expect(flowCookieOf(r.response)).toBeUndefined()
+    const a = t.mock.authorize(started.location!, ADA)
+    const done = await t.callback({ code: a.code, state: a.state, iss: a.iss }, started.flowCookie)
+    expect(done.response.headers.get('location')).toBe('http://localhost:8080/')
+  })
+})

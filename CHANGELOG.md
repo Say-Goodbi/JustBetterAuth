@@ -8,6 +8,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Changed
 
+- The OAuth flow cookie holds up to three flows instead of one. Starting a sign-in or link in a second tab no longer breaks the first, and another site sending the browser to `/oauth/:provider/start` no longer wipes out a flow in progress. A callback removes only its own flow from the cookie, and one with an unknown `state` leaves the cookie alone.
 - `POST /password/forgot` and `POST /email/send-verification` answer before the emailed link is written. For a registered address they waited for the token write, an unknown one did not, so the response time told the two apart. A failed write is logged as `email.link_failed` (the answer is unchanged, as for a failed email).
 - **Behaviour change:** `twoFactor.applyToOAuthSignIn` now defaults to `true`. A user who turned two-step sign-in on is asked for it after a provider sign-in too, not only after a password. Before, a linked sign-in account skipped it, so the second factor was only as strong as the weakest provider. Set `applyToOAuthSignIn: false` to keep the old behaviour; the app's `/two-factor` page must handle the challenge either way.
 - Unlinking an account deletes it first and tells the provider afterwards, outside the per-user lock. The provider call could outlast the 10 s lock, so two unlinks at once could both pass the "last way to sign in" check and leave a user with no way to sign in. The `account.unlinked` hook still runs after the provider call.
