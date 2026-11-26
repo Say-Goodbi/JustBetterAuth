@@ -4,7 +4,7 @@ import { jsonResponse } from '../../core/http'
 import { ipKey, normalizeIp } from '../../core/rate-limit'
 import { sessionCookie } from '../cookies'
 import type { AuthRoute } from '../handler'
-import { countFailure, readChallenge, takeChallenge } from '../mfa-challenge'
+import { claimAttempt, destroyChallenge, readChallenge, takeChallenge } from '../mfa-challenge'
 import { parseBody } from '../parse'
 import { currentSession } from '../session-state'
 import { checkSecondFactor } from '../two-factor'
@@ -58,10 +58,12 @@ export const verifyTwoFactor: AuthRoute = {
       throw new AuthError('RATE_LIMITED', undefined, { retryAfterSeconds: 3600 })
     }
 
+    const attempt = await claimAttempt(deps.kv, input.challenge)
+    if (!attempt) throw dead()
     const factor = await checkSecondFactor(deps, challenge.userId, input)
     if (!factor) {
       await deps.kv.incr(failuresKey(challenge.userId, deps.clock()), DAY_MS)
-      await countFailure(deps.kv, input.challenge)
+      if (attempt.last) await destroyChallenge(deps.kv, input.challenge)
       throw new AuthError('MFA_INVALID_CODE')
     }
     // Used up here: of two answers to the same challenge at once, one gets the session.

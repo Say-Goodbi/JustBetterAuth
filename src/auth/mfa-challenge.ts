@@ -46,14 +46,18 @@ export async function readChallenge(kv: Kv, id: string): Promise<MfaChallenge | 
   }
 }
 
-/** Counts one wrong answer. Returns true while the challenge may still be tried again. */
-export async function countFailure(kv: Kv, id: string): Promise<boolean> {
-  const failures = await kv.incr(attemptsKey(id), MFA_CHALLENGE_TTL_MS)
-  if (failures >= MFA_MAX_ATTEMPTS) {
+/**
+ * Claims one answer on the challenge before the answer is checked: one atomic increment, so answers
+ * sent all at once cannot each see "attempts left" and exceed the cap. Null when every attempt is
+ * used (the challenge is then destroyed); `last` tells the caller to destroy it on a wrong answer.
+ */
+export async function claimAttempt(kv: Kv, id: string): Promise<{ last: boolean } | null> {
+  const attempt = await kv.incr(attemptsKey(id), MFA_CHALLENGE_TTL_MS)
+  if (attempt > MFA_MAX_ATTEMPTS) {
     await destroyChallenge(kv, id)
-    return false
+    return null
   }
-  return true
+  return { last: attempt === MFA_MAX_ATTEMPTS }
 }
 
 export async function destroyChallenge(kv: Kv, id: string): Promise<void> {
