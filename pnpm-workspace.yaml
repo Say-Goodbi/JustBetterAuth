@@ -1,3 +1,8 @@
 allowBuilds:
   esbuild: true
   vue-demi: true
+
+overrides:
+  # GHSA-g3hv-75wg-m249 (dev only, via nuxt > nitropack > archiver). readdir-glob 3 only uses the
+  # Minimatch class, unchanged in 11. Drop this once archiver depends on readdir-glob 4.
+  'readdir-glob@3>minimatch': ^11.0.1
