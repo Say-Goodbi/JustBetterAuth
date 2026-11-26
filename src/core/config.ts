@@ -86,8 +86,11 @@ const optionsSchema = z
       .object({
         /** Shown in the authenticator app. Default: the host of `baseUrl`. */
         issuer: z.string().trim().min(1).max(100).optional(),
-        /** Ask for the second factor after a provider sign-in too. Default: the provider owns MFA. */
-        applyToOAuthSignIn: z.boolean().default(false),
+        /**
+         * Ask for the second factor after a provider sign-in too. Default true: a user who turned
+         * two-step on gets it on every sign-in. `false` leaves multi-factor to the provider.
+         */
+        applyToOAuthSignIn: z.boolean().default(true),
       })
       .strict()
       .prefault({}),

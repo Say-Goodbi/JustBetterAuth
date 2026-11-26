@@ -1,4 +1,5 @@
-const TOKEN = /^[A-Za-z0-9_-]+$/
+// base64url tokens, or several joined by "." (the OAuth flow cookie)
+const TOKEN = /^[A-Za-z0-9_.-]+$/
 
 interface CookieFlags {
   secure: boolean

@@ -8,7 +8,13 @@ import {
   effectiveScopes,
   parseRequestedScopes,
 } from '../../oauth/authorize-url'
-import { consumeFlow, createFlow, type Flow } from '../../oauth/flow-state'
+import {
+  addBindingToken,
+  bindingTokensWithout,
+  consumeFlow,
+  createFlow,
+  type Flow,
+} from '../../oauth/flow-state'
 import { verifyIdToken } from '../../oauth/id-token'
 import { createPkce } from '../../oauth/pkce'
 import {
@@ -38,6 +44,19 @@ const FLOW_COOKIE_MAX_AGE_SECONDS = 600
 
 const flowCookieName = (deps: Deps) =>
   deps.config.secureCookies ? `__Host-${FLOW_COOKIE}` : FLOW_COOKIE
+
+/** The flow cookie holding these binding tokens, or clearing it when there are none left. */
+function flowCookie(deps: Deps, tokens: string[]): string {
+  const flags = { secure: deps.config.secureCookies }
+  return tokens.length === 0
+    ? serializeClearCookie(flowCookieName(deps), flags)
+    : serializeSessionCookie(
+        flowCookieName(deps),
+        tokens.join('.'),
+        FLOW_COOKIE_MAX_AGE_SECONDS,
+        flags,
+      )
+}
 
 const startQuery = z.object({
   intent: z.enum(['login', 'link']).default('login'),
@@ -127,15 +146,9 @@ export const oauthStart: AuthRoute = {
       scopes,
       ...(query.loginHint ? { loginHint: query.loginHint } : {}),
     })
-    const cookie = serializeSessionCookie(
-      flowCookieName(deps),
-      bindingToken,
-      FLOW_COOKIE_MAX_AGE_SECONDS,
-      {
-        secure: deps.config.secureCookies,
-      },
-    )
-    return redirect(url.toString(), [cookie])
+    // Added to the flows already under way in this browser (other tabs), not in place of them.
+    const held = readCookie(context.request.headers.get('cookie'), flowCookieName(deps))
+    return redirect(url.toString(), [flowCookie(deps, [addBindingToken(held, bindingToken)])])
   },
 }
 
@@ -155,14 +168,14 @@ export const oauthCallback: AuthRoute = {
   query: callbackQuery,
   async handler(context) {
     const { deps } = context
-    const clearFlowCookie = serializeClearCookie(flowCookieName(deps), {
-      secure: deps.config.secureCookies,
-    })
+    // Set once this callback's flow is spent: the cookie then keeps only the other tabs' flows.
+    // Until then (an unknown or forged state) the cookie is left alone.
+    const flowCookies: string[] = []
     try {
-      const result = await completeCallback(context)
+      const result = await completeCallback(context, (cookie) => flowCookies.push(cookie))
       return redirect(result.location ?? `${deps.config.baseUrl}${result.returnTo}`, [
         ...result.cookies,
-        clearFlowCookie,
+        ...flowCookies,
       ])
     } catch (error) {
       const code = error instanceof AuthError ? error.code : 'INTERNAL'
@@ -179,7 +192,7 @@ export const oauthCallback: AuthRoute = {
       }
       const errorUrl = new URL(deps.config.pages.error, deps.config.baseUrl)
       errorUrl.searchParams.set('code', code)
-      return redirect(errorUrl.toString(), [clearFlowCookie])
+      return redirect(errorUrl.toString(), flowCookies)
     }
   },
 }
@@ -191,17 +204,18 @@ interface CallbackResult {
   cookies: string[]
 }
 
-async function completeCallback(context: RouteContext): Promise<CallbackResult> {
+async function completeCallback(
+  context: RouteContext,
+  setFlowCookie: (cookie: string) => void,
+): Promise<CallbackResult> {
   const { deps } = context
   await deps.limiter.enforce(OAUTH_CALLBACK_RULE, ipKey(context.ip))
   const query = parseBody(callbackQuery, Object.fromEntries(context.url.searchParams))
 
   // The state is spent first, whatever else is wrong with the request.
-  const flow = await consumeFlow(
-    deps.kv,
-    query.state ?? null,
-    readCookie(context.request.headers.get('cookie'), flowCookieName(deps)),
-  )
+  const held = readCookie(context.request.headers.get('cookie'), flowCookieName(deps))
+  const flow = await consumeFlow(deps.kv, query.state ?? null, held)
+  setFlowCookie(flowCookie(deps, await bindingTokensWithout(held, flow)))
   const provider = providerOf(deps, context.params.provider)
   if (provider.id !== flow.provider) throw new AuthError('OAUTH_STATE_INVALID')
 

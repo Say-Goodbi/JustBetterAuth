@@ -236,6 +236,9 @@ describe('password reset, change and session management on real Postgres and Red
     expect((await call('DELETE', '/sessions/not-a-uuid', undefined, cookie)).status).toBe(404)
 
     await call('POST', '/password/forgot', { email: creds.email }) // leaves one live link
+    // The link is written off the response path (no timing difference for unknown addresses):
+    // it exists once its email has gone out.
+    await expect.poll(() => mails.some((m) => m.type === 'reset_password')).toBe(true)
     const expiredIn = new Date(Date.now() + 40 * 24 * 3600 * 1000)
     const swept = await auth.api.cleanup(expiredIn)
     expect(swept.sessions).toBe(1)

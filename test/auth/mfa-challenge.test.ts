@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createMemoryKv } from '../../src/adapters/memory'
 import {
-  countFailure,
+  claimAttempt,
   createChallenge,
   MFA_CHALLENGE_TTL_MS,
   MFA_MAX_ATTEMPTS,
@@ -42,13 +42,22 @@ describe('MFA challenges', () => {
     expect(await readChallenge(kv, id)).toBeNull()
   })
 
-  it('dies on the fifth wrong answer, and not before', async () => {
+  it('gives out five attempts, flags the fifth as the last, and dies after', async () => {
     const { kv, clock } = setup()
     const id = await createChallenge(kv, { userId: 'u-1', method: 'password' }, clock.now())
-    for (let i = 1; i < MFA_MAX_ATTEMPTS; i++) expect(await countFailure(kv, id)).toBe(true)
+    for (let i = 1; i < MFA_MAX_ATTEMPTS; i++)
+      expect(await claimAttempt(kv, id)).toEqual({ last: false })
+    expect(await claimAttempt(kv, id)).toEqual({ last: true })
     expect(await readChallenge(kv, id)).not.toBeNull()
-    expect(await countFailure(kv, id)).toBe(false)
+    expect(await claimAttempt(kv, id)).toBeNull()
     expect(await readChallenge(kv, id)).toBeNull()
+  })
+
+  it('answers sent all at once get no more than five attempts between them', async () => {
+    const { kv, clock } = setup()
+    const id = await createChallenge(kv, { userId: 'u-1', method: 'password' }, clock.now())
+    const claims = await Promise.all(Array.from({ length: 10 }, () => claimAttempt(kv, id)))
+    expect(claims.filter((claim) => claim !== null)).toHaveLength(MFA_MAX_ATTEMPTS)
   })
 
   it('ignores ids that are not what we issue, without touching the store', async () => {
@@ -75,17 +84,17 @@ describe('two-factor configuration', () => {
     vault: { keys: { 1: Buffer.alloc(32, 1).toString('base64') }, activeKeyVersion: 1 },
   }
 
-  it('defaults: the issuer is the host, the provider owns MFA, the challenge page is /two-factor', () => {
+  it('defaults: the issuer is the host, provider sign-ins ask for MFA, the challenge page is /two-factor', () => {
     const config = resolveConfig(base)
-    expect(config.twoFactor).toEqual({ issuer: 'app.example.com:8443', applyToOAuthSignIn: false })
+    expect(config.twoFactor).toEqual({ issuer: 'app.example.com:8443', applyToOAuthSignIn: true })
     expect(config.pages.twoFactor).toBe('/two-factor')
   })
 
   it('accepts an issuer and the OAuth option, and validates them', () => {
     expect(
-      resolveConfig({ ...base, twoFactor: { issuer: 'Dashboard', applyToOAuthSignIn: true } })
+      resolveConfig({ ...base, twoFactor: { issuer: 'Dashboard', applyToOAuthSignIn: false } })
         .twoFactor,
-    ).toEqual({ issuer: 'Dashboard', applyToOAuthSignIn: true })
+    ).toEqual({ issuer: 'Dashboard', applyToOAuthSignIn: false })
     for (const twoFactor of [
       { issuer: '' },
       { issuer: 'x'.repeat(101) },

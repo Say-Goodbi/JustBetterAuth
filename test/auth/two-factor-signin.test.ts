@@ -83,6 +83,16 @@ describe('POST /two-factor/verify', () => {
     ).toBe(200)
   })
 
+  it('wrong codes sent all at once get no more than five checks on one challenge', async () => {
+    const { t, challenge } = await withChallenge()
+    const answers = await Promise.all(
+      Array.from({ length: 10 }, () => verify(t, { challenge, code: '000000' })),
+    )
+    const checked = answers.filter((r) => r.json.error.details?.reason !== 'challenge')
+    expect(checked).toHaveLength(5)
+    expect(answers.every((r) => r.json.error.code === 'MFA_INVALID_CODE')).toBe(true)
+  })
+
   it('the code that confirmed the enrollment cannot be used to sign in (replay)', async () => {
     const t = setup()
     const { cookie } = await signedIn(t)

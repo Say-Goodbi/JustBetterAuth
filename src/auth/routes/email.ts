@@ -5,8 +5,7 @@ import { jsonResponse } from '../../core/http'
 import { ipKey } from '../../core/rate-limit'
 import type { AuthRoute } from '../handler'
 import { parseBody } from '../parse'
-import { consumeToken, issueToken } from '../tokens'
-import { verificationUrl } from './sign-up'
+import { consumeToken, mailLinkInBackground } from '../tokens'
 
 const sendBody = z.object({ email: z.string().max(320) })
 const verifyBody = z.object({ token: z.string().min(1).max(200) })
@@ -29,20 +28,7 @@ export const sendVerification: AuthRoute = {
     await deps.limiter.enforce(SEND_ADDRESS_RULE, email)
 
     const user = await deps.storage.users.byEmail(email)
-    if (user && user.emailVerifiedAt === null) {
-      const issued = await issueToken(deps.storage, deps.clock, {
-        userId: user.id,
-        type: 'verify_email',
-        ttlSeconds: deps.config.emailPassword.verificationTtlSeconds,
-      })
-      deps.sendEmail({
-        type: 'verify_email',
-        to: user.email,
-        user: { id: user.id, ...(user.name ? { name: user.name } : {}) },
-        url: verificationUrl(deps, issued.token),
-        expiresAt: issued.expiresAt,
-      })
-    }
+    if (user && user.emailVerifiedAt === null) mailLinkInBackground(deps, user, 'verify_email')
     return jsonResponse(200, { status: 'verification_sent' })
   },
 }
