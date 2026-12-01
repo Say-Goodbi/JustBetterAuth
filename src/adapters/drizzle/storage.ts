@@ -1,4 +1,18 @@
-import { and, asc, count, desc, eq, gt, isNotNull, isNull, lt, lte, ne, or } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+} from 'drizzle-orm'
 import {
   StorageError,
   type Account,
@@ -87,6 +101,19 @@ const definedOnly = <T extends object>(patch: T): Partial<T> =>
   Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as Partial<T>
 
 const isEmpty = (patch: object) => Object.keys(patch).length === 0
+
+// cleanup() deletes a backlog in short statements, so it never holds a long lock or a huge
+// transaction (each batch commits on its own outside a transaction).
+const CLEANUP_BATCH = 1000
+
+async function deleteInBatches(deleteBatch: () => Promise<number>): Promise<number> {
+  let total = 0
+  for (;;) {
+    const deleted = await deleteBatch()
+    total += deleted
+    if (deleted < CLEANUP_BATCH) return total
+  }
+}
 
 type UserRow = typeof jbaUser.$inferSelect
 type AccountRow = typeof jbaAccount.$inferSelect
@@ -298,11 +325,19 @@ export function drizzleStorage(db: PgDb, options: DrizzleStorageOptions = {}): S
 
       deleteExpired: (now) =>
         run(async () => {
-          const rows = await executor
-            .delete(jbaSession)
-            .where(or(lte(jbaSession.expiresAt, now), lte(jbaSession.absoluteExpiresAt, now)))
-            .returning({ id: jbaSession.id })
-          return rows.length
+          const expired = or(lte(jbaSession.expiresAt, now), lte(jbaSession.absoluteExpiresAt, now))
+          return deleteInBatches(async () => {
+            const batch = executor
+              .select({ id: jbaSession.id })
+              .from(jbaSession)
+              .where(expired)
+              .limit(CLEANUP_BATCH)
+            const rows = await executor
+              .delete(jbaSession)
+              .where(inArray(jbaSession.id, batch))
+              .returning({ id: jbaSession.id })
+            return rows.length
+          })
         }),
     },
 
@@ -350,11 +385,19 @@ export function drizzleStorage(db: PgDb, options: DrizzleStorageOptions = {}): S
 
       deleteExpired: (now) =>
         run(async () => {
-          const rows = await executor
-            .delete(jbaVerification)
-            .where(or(lte(jbaVerification.expiresAt, now), isNotNull(jbaVerification.consumedAt)))
-            .returning({ id: jbaVerification.id })
-          return rows.length
+          const done = or(lte(jbaVerification.expiresAt, now), isNotNull(jbaVerification.consumedAt))
+          return deleteInBatches(async () => {
+            const batch = executor
+              .select({ id: jbaVerification.id })
+              .from(jbaVerification)
+              .where(done)
+              .limit(CLEANUP_BATCH)
+            const rows = await executor
+              .delete(jbaVerification)
+              .where(inArray(jbaVerification.id, batch))
+              .returning({ id: jbaVerification.id })
+            return rows.length
+          })
         }),
     },
 

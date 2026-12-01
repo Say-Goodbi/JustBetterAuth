@@ -119,6 +119,19 @@ export default defineNitroPlugin(async () => {
 })
 ```
 
+Expired sessions and used or expired email links stay in the database until `cleanup()` deletes them. Schedule it, in `server/plugins/cleanup.ts`:
+
+```ts
+// Hourly; several instances running it at once is harmless. On serverless, call
+// useServerAuth().api.cleanup() from your platform's cron instead.
+export default defineNitroPlugin(() => {
+  const hourly = setInterval(() => {
+    useServerAuth().api.cleanup().catch((error) => console.error('auth cleanup failed', error))
+  }, 60 * 60 * 1000)
+  hourly.unref()
+})
+```
+
 **The pages are yours.** The library redirects to, or emails links to, pages your app provides: the `loginRoute`, `/verify-email` and `/reset-password` (they read `?token=`, remove it from the address bar and POST it), `/two-factor` (the second-factor challenge) and `/auth-error` (`?code=`). Change the paths with `pages` in `createAuth`. Inside your pages:
 
 ```vue
