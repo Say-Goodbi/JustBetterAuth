@@ -163,7 +163,7 @@ The core takes a `Request` and returns a `Response`; mount it on any framework t
 const response = await auth.handler(request, { ip: clientAddress })
 ```
 
-Pass the socket address as `ip`: without it every client shares one rate-limit bucket. Behind a proxy (the Nuxt module also passes the socket address, which is then the proxy's), set `ipHeader: { name: 'x-forwarded-for', trustedProxies: 1 }` in `createAuth`, with the number of proxies you run.
+Pass the socket address as `ip`: without it every client shares one rate-limit bucket. Behind a proxy (the Nuxt module also passes the socket address, which is then the proxy's), set `ipHeader: { name: 'x-forwarded-for', trustedProxies: 1 }` in `createAuth`, with the number of proxies you run. Until you do, a request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` logs `client_ip.proxy_header_ignored` once: every client then shares the proxy's rate-limit bucket, and one attacker can block sign-in for everybody.
 
 ## Providers
 

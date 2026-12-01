@@ -57,6 +57,45 @@ describe('client address', () => {
   })
 })
 
+describe('client address behind a proxy', () => {
+  const proxied = { 'x-forwarded-for': '198.51.100.9, 10.0.0.2' }
+  const warnings = (t: ReturnType<typeof setup>) =>
+    t.logs.filter((l) => l.event === 'client_ip.proxy_header_ignored')
+
+  it('warns once when a proxy header arrives and ipHeader is not set, and still ignores it', async () => {
+    const t = setup()
+    await t.call('GET', '/session', { headers: proxied, ip: '10.0.0.2' })
+    await t.call('GET', '/session', { headers: { forwarded: 'for=198.51.100.9' }, ip: '10.0.0.2' })
+    expect(warnings(t)).toHaveLength(1)
+    expect(warnings(t)[0]!.fields).toMatchObject({ header: 'x-forwarded-for' })
+
+    // The header is not trusted: every caller still shares the proxy's bucket.
+    const bad = { email: 'ada@example.com', password: 'wrong password!' }
+    for (let i = 0; i < 10; i++)
+      await t.call('POST', '/sign-in/email', {
+        body: { ...bad, email: `u${i}@example.com` },
+        headers: { 'x-forwarded-for': `203.0.113.${i}` },
+        ip: '10.0.0.2',
+      })
+    const next = await t.call('POST', '/sign-in/email', {
+      body: bad,
+      headers: { 'x-forwarded-for': '203.0.113.99' },
+      ip: '10.0.0.2',
+    })
+    expect(next.status).toBe(429)
+  })
+
+  it('does not warn when ipHeader is configured, or when no proxy header is sent', async () => {
+    const configured = setup({ ipHeader: { name: 'x-forwarded-for', trustedProxies: 1 } })
+    await configured.call('GET', '/session', { headers: proxied })
+    expect(warnings(configured)).toHaveLength(0)
+
+    const direct = setup()
+    await direct.call('GET', '/session')
+    expect(warnings(direct)).toHaveLength(0)
+  })
+})
+
 describe('lazy loading', () => {
   const working: PasswordHasher = {
     hash: async (p) => `h$${p}`,
