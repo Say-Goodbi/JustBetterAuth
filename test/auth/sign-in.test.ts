@@ -159,12 +159,15 @@ describe('POST /sign-in/email', () => {
 
   it('limits attempts per client address', async () => {
     const u = setup()
-    for (let i = 0; i < 10; i++)
-      await u.call('POST', '/sign-in/email', {
+    // 30 per 15 min: people behind one NAT address can still sign in
+    for (let i = 0; i < 30; i++) {
+      const r = await u.call('POST', '/sign-in/email', {
         body: { email: `x${i}@example.com`, password: 'wrong password!' },
       })
+      expect(r.status).toBe(401)
+    }
     const byIp = await u.call('POST', '/sign-in/email', {
-      body: { email: 'x11@example.com', password: 'wrong password!' },
+      body: { email: 'x99@example.com', password: 'wrong password!' },
     })
     expect(byIp.status).toBe(429)
   })

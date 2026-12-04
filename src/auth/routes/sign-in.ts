@@ -13,7 +13,9 @@ import { toPublicSession, toPublicUser } from '../views'
 
 const body = z.object({ email: z.string().max(320), password: z.string().max(1024) })
 
-export const SIGN_IN_IP_RULE = { name: 'sign-in:ip', limit: 10, windowSeconds: 15 * 60 }
+// High enough for people sharing one address (carrier-grade NAT, a school, an office): the
+// per-account wrong-password limits below carry most of the protection.
+export const SIGN_IN_IP_RULE = { name: 'sign-in:ip', limit: 30, windowSeconds: 15 * 60 }
 /**
  * Wrong passwords for one account from one client address. Keyed on both, so a stranger who only
  * knows the address cannot lock its owner out: they only use up their own bucket.

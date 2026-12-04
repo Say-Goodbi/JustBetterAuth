@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { lazyHasher } from '../../src/auth/deps'
 import { createPasswordVerifier, type PasswordHasher } from '../../src/password/hasher'
 import { StorageError } from '../../src/storage/types'
+import { SIGN_IN_IP_RULE } from '../../src/auth/routes/sign-in'
 import { GOOD_PASSWORD, setup } from './helpers'
 
 const creds = { email: 'ada@example.com', password: GOOD_PASSWORD }
@@ -71,7 +72,7 @@ describe('client address behind a proxy', () => {
 
     // The header is not trusted: every caller still shares the proxy's bucket.
     const bad = { email: 'ada@example.com', password: 'wrong password!' }
-    for (let i = 0; i < 10; i++)
+    for (let i = 0; i < SIGN_IN_IP_RULE.limit; i++)
       await t.call('POST', '/sign-in/email', {
         body: { ...bad, email: `u${i}@example.com` },
         headers: { 'x-forwarded-for': `203.0.113.${i}` },

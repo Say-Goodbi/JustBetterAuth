@@ -4,6 +4,7 @@ import { migrate } from '../../src/adapters/drizzle/migrate'
 import { drizzleStorage } from '../../src/adapters/drizzle/storage'
 import { redisKv } from '../../src/adapters/redis/kv'
 import { createAuth } from '../../src/auth/create-auth'
+import { SIGN_UP_IP_RULE } from '../../src/auth/routes/sign-up'
 import type { EmailMessage } from '../../src/auth/types'
 import { bytesToBase64 } from '../../src/crypto/encoding'
 import { randomBytes } from '../../src/crypto/random'
@@ -137,7 +138,7 @@ describe('sign-up, verification, sign-in and sign-out on real Postgres and Redis
   })
 
   it('rate limits through Redis, shared by every instance that uses it', async () => {
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; i < SIGN_UP_IP_RULE.limit; i++)
       await call('POST', '/sign-up/email', { ...creds, email: `u${i}@example.com` })
     expect(
       (await call('POST', '/sign-up/email', { ...creds, email: 'u9@example.com' })).status,
