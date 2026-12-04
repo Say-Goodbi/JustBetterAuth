@@ -12,7 +12,7 @@ export function useServerAuth(): Auth {
   return instance
 }
 
-/** Headers of the incoming request as a Web `Headers` (what `auth.api.getSession` reads cookies from). */
+/** Headers of the incoming request as a Web `Headers` (what `auth.api.getSession` reads the session from). */
 function headersOf(event: H3Event): Headers {
   const headers = new Headers()
   for (const [name, value] of Object.entries(getRequestHeaders(event))) {
@@ -22,13 +22,14 @@ function headersOf(event: H3Event): Headers {
 }
 
 /**
- * The signed-in user and session, or `null`. Looked up once per request and cookie. SSR sub-requests
- * share their page's `event.context`, so the cache is keyed by the cookie header; a session changed
+ * The signed-in user and session, or `null`, from the cookie or, with `native.enabled`, a bearer
+ * token. Looked up once per request and credential. SSR sub-requests share their page's
+ * `event.context`, so the cache is keyed by the cookie and authorization headers; a session changed
  * server-side inside the same request (an in-process sign-out) is still answered from the cache.
  */
 export async function getUserSession(event: H3Event): Promise<UserSession | null> {
   const headers = headersOf(event)
-  const key = headers.get('cookie') ?? ''
+  const key = `${headers.get('cookie') ?? ''}\n${headers.get('authorization') ?? ''}`
   const cached = event.context.jbaSession
   if (cached !== undefined && event.context.jbaSessionKey === key) return cached
   const session = await instance.api.getSession(headers)

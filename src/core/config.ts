@@ -94,6 +94,15 @@ const optionsSchema = z
       })
       .strict()
       .prefault({}),
+    /**
+     * Native (mobile and desktop) apps. Off by default. When on, a request carrying
+     * `Authorization: Bearer <session token>` is authenticated by that header alone, never by a
+     * cookie, and skips the origin check: browsers never attach that header on their own.
+     */
+    native: z
+      .object({ enabled: z.boolean().default(false) })
+      .strict()
+      .prefault({}),
     emailPassword: z
       .object({
         enabled: z.boolean().default(true),
@@ -133,6 +142,7 @@ export interface ResolvedConfig {
   }
   emailPassword: z.output<typeof optionsSchema>['emailPassword']
   twoFactor: { issuer: string; applyToOAuthSignIn: boolean }
+  native: { enabled: boolean }
 }
 
 /** Validates user options and applies defaults. Throws ConfigError; never echoes secret values. */
@@ -178,5 +188,6 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       issuer: options.twoFactor.issuer ?? new URL(options.baseUrl).host,
       applyToOAuthSignIn: options.twoFactor.applyToOAuthSignIn,
     },
+    native: options.native,
   }
 }

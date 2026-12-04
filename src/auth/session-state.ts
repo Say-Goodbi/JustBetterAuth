@@ -2,17 +2,35 @@ import { readCookie } from '../session/cookie'
 import type { Session } from '../storage/types'
 import type { Deps, SessionState } from './types'
 
+const BEARER = /^bearer (\S+)$/i
+
 /**
- * The live session the request's cookie points at, whatever its second-factor state. Used to
- * revoke it (sign-out, a new sign-in); everything that grants access goes through `resolveSession`.
+ * A native-app request: `native.enabled` and an `Authorization: Bearer` header. Its session comes
+ * from that header only, never from a cookie, so nothing about it is ambient and the origin
+ * check does not apply.
  */
-export async function currentSession(deps: Deps, headers: Headers): Promise<Session | null> {
-  const token = readCookie(headers.get('cookie'), deps.config.session.cookieName)
-  return deps.sessions.validate(token)
+export function isNativeRequest(deps: Deps, headers: Headers): boolean {
+  return deps.config.native.enabled && /^bearer /i.test(headers.get('authorization') ?? '')
+}
+
+function sessionToken(deps: Deps, headers: Headers): string | null {
+  if (isNativeRequest(deps, headers)) {
+    return BEARER.exec(headers.get('authorization')!)?.[1] ?? null
+  }
+  return readCookie(headers.get('cookie'), deps.config.session.cookieName)
 }
 
 /**
- * The signed-in user for a request's cookies, or null. A session whose user requires a second
+ * The live session the request's bearer token or cookie points at, whatever its second-factor
+ * state. Used to revoke it (sign-out, a new sign-in); everything that grants access goes through
+ * `resolveSession`.
+ */
+export async function currentSession(deps: Deps, headers: Headers): Promise<Session | null> {
+  return deps.sessions.validate(sessionToken(deps, headers))
+}
+
+/**
+ * The signed-in user for a request's bearer token or cookies, or null. A session whose user requires a second
  * factor that was not completed is treated as no session unless `allowPendingMfa`.
  */
 export async function resolveSession(
