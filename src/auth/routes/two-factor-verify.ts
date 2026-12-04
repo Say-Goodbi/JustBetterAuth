@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { AuthError } from '../../core/errors'
-import { jsonResponse } from '../../core/http'
 import { ipKey, normalizeIp } from '../../core/rate-limit'
-import { sessionCookie } from '../cookies'
+import { sessionAnswer } from '../cookies'
 import type { AuthRoute } from '../handler'
 import { claimAttempt, destroyChallenge, readChallenge, takeChallenge } from '../mfa-challenge'
 import { parseBody } from '../parse'
@@ -98,10 +97,10 @@ export const verifyTwoFactor: AuthRoute = {
       session: toPublicSession(issued.session),
       method: 'mfa',
     })
-    return jsonResponse(
-      200,
+    return sessionAnswer(
+      context,
       { user: publicUser, ...(taken.returnTo ? { returnTo: taken.returnTo } : {}) },
-      [sessionCookie(deps, issued.token)],
+      issued.token,
     )
   },
 }

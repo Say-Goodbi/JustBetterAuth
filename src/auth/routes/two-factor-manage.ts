@@ -6,7 +6,7 @@ import {
   generateBackupCodes,
   hashBackupCode,
 } from '../../twofactor/backup-codes'
-import { sessionCookie } from '../cookies'
+import { sessionAnswer } from '../cookies'
 import type { AuthRoute } from '../handler'
 import { parseBody } from '../parse'
 import { proveOwnership } from '../two-factor'
@@ -52,7 +52,7 @@ export const disableTwoFactor: AuthRoute = {
       return deps.sessions.rotate(session, tx)
     })
     await deps.runHook('twoFactor.disabled', { userId: user.id })
-    return jsonResponse(200, { status: 'disabled' }, [sessionCookie(deps, issued.token)])
+    return sessionAnswer(context, { status: 'disabled' }, issued.token)
   },
 }
 

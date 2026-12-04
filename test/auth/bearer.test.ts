@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GOOD_PASSWORD, ORIGIN, setup } from './helpers'
+import { codeFor, enableFor, signedIn as browserSignedIn } from './two-factor-helpers'
 
 const creds = { email: 'ada@example.com', password: GOOD_PASSWORD }
 
@@ -69,5 +70,88 @@ describe('bearer session tokens (native.enabled)', () => {
       { ip: '203.0.113.7' },
     )
     expect(post.status).toBe(403)
+  })
+})
+
+async function signedInWith2fa(t: ReturnType<typeof setup>) {
+  const { cookie } = await browserSignedIn(t)
+  return enableFor(t, cookie)
+}
+
+describe('session token in the body for native clients (x-jba-client: native)', () => {
+  const NATIVE = { 'x-jba-client': 'native', 'content-type': 'application/json' }
+
+  function post(t: ReturnType<typeof setup>, path: string, body: unknown, headers = {}) {
+    return t.auth.handler(
+      new Request(`${ORIGIN}/api/auth${path}`, {
+        method: 'POST',
+        headers: { ...NATIVE, ...headers },
+        body: JSON.stringify(body),
+      }),
+      { ip: '203.0.113.7' },
+    )
+  }
+
+  it('signs in without Origin and answers the token in the body, with no cookie', async () => {
+    const t = setup({ native: { enabled: true } })
+    await t.signUpVerified()
+    const r = await post(t, '/sign-in/email', creds)
+    expect(r.status).toBe(200)
+    expect(r.headers.getSetCookie()).toEqual([])
+    const { sessionToken, user } = (await r.json()) as { sessionToken: string; user: { email: string } }
+    expect(user.email).toBe('ada@example.com')
+    const session = await t.auth.api.getSession(
+      new Headers({ authorization: `Bearer ${sessionToken}` }),
+    )
+    expect(session?.user.email).toBe('ada@example.com')
+  })
+
+  it('answers the rotated token after a password change; the old one stops working', async () => {
+    const t = setup({ native: { enabled: true } })
+    await t.signUpVerified()
+    const { sessionToken: old } = (await (await post(t, '/sign-in/email', creds)).json()) as {
+      sessionToken: string
+    }
+    const r = await post(
+      t,
+      '/password/change',
+      { currentPassword: GOOD_PASSWORD, newPassword: `${GOOD_PASSWORD}!` },
+      { authorization: `Bearer ${old}` },
+    )
+    expect(r.status).toBe(200)
+    const { sessionToken } = (await r.json()) as { sessionToken: string }
+    expect(sessionToken).not.toBe(old)
+    const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` })
+    expect(await t.auth.api.getSession(bearer(old))).toBeNull()
+    expect(await t.auth.api.getSession(bearer(sessionToken))).not.toBeNull()
+  })
+
+  it('answers the token after the second step', async () => {
+    const t = setup({ native: { enabled: true } })
+    const { secret } = await signedInWith2fa(t)
+    const challenge = (await (await post(t, '/sign-in/email', creds)).json()) as {
+      challenge: string
+    }
+    const r = await post(t, '/two-factor/verify', {
+      challenge: challenge.challenge,
+      code: await codeFor(t, secret, 1),
+    })
+    expect(r.status).toBe(200)
+    expect(r.headers.getSetCookie()).toEqual([])
+    expect(((await r.json()) as { sessionToken?: string }).sessionToken).toBeTruthy()
+  })
+
+  it('never puts the token in the body for a browser', async () => {
+    const t = setup({ native: { enabled: true } })
+    await t.signUpVerified()
+    const r = await t.call('POST', '/sign-in/email', { body: creds })
+    expect(r.json.sessionToken).toBeUndefined()
+    expect(r.response.headers.getSetCookie()).toHaveLength(1)
+  })
+
+  it('is off by default: the header changes nothing and the origin check stays', async () => {
+    const t = setup()
+    await t.signUpVerified()
+    expect((await post(t, '/sign-in/email', creds)).status).toBe(403)
   })
 })
