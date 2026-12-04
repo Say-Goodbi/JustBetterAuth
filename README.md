@@ -2,7 +2,7 @@
 
 Secure-by-default authentication for TypeScript apps whose users connect third-party accounts: sign-in, sessions, and a **token vault** that lets your server call Google, GitHub, Spotify and others on a user's behalf, safely and from background jobs.
 
-> **Status: `0.x`.** Published to npm from CI when a `vX.Y.Z` tag is pushed (see [CONTRIBUTING.md](CONTRIBUTING.md#releasing-maintainers)); until the first release, install it from a tarball (see the quick start). `pnpm pack` makes a working tarball. The API may change between minor versions (see the [changelog](CHANGELOG.md)).
+> **Status: `0.x`.** On npm as `justbetterauth`, published from CI when a `vX.Y.Z` tag is pushed (see [CONTRIBUTING.md](CONTRIBUTING.md#releasing-maintainers)). The API may change between minor versions (see the [changelog](CHANGELOG.md)).
 
 ## Why
 
@@ -37,21 +37,10 @@ The whole model, with its threat table and known limitations: [security model](h
 
 ## Quick start (Nuxt, Drizzle, PostgreSQL, Redis)
 
-**Once released, `pnpm add justbetterauth`; before that, install it from a tarball.** On Node `^22.18` or `>=24.12`, with PostgreSQL and Redis 6.2 or later:
+On Node `^22.18` or `>=24.12`, with PostgreSQL and Redis 6.2 or later, add it with the peers for the adapters you use:
 
 ```sh
-git clone https://github.com/Say-Goodbi/JustBetterAuth.git
-cd JustBetterAuth && pnpm install && pnpm pack --pack-destination ../your-app
-```
-
-`pnpm pack` builds the package as it would be published (JavaScript and declarations). Then add it to your app with the peers for the adapters you use:
-
-```jsonc
-// package.json
-"dependencies": {
-  "justbetterauth": "file:./justbetterauth-0.0.1.tgz",
-  "@node-rs/argon2": "^2", "drizzle-orm": "^0.45", "postgres": "^3", "ioredis": "^6"
-}
+pnpm add justbetterauth @node-rs/argon2 drizzle-orm postgres ioredis
 ```
 
 ```ts
