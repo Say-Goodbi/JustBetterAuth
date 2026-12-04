@@ -122,6 +122,11 @@ export interface AuthOptions {
   acknowledgeSingleInstance?: boolean
   pages?: { verifyEmail?: string; resetPassword?: string; error?: string; twoFactor?: string }
   twoFactor?: { issuer?: string; applyToOAuthSignIn?: boolean }
+  /**
+   * Native (mobile, desktop) apps. Off by default. `enabled`: accept the session token as
+   * `Authorization: Bearer`; such a request never uses a cookie and skips the origin check.
+   */
+  native?: { enabled?: boolean }
   storage: Storage
   kv: Kv
   /** OAuth providers, from the factories in `justbetterauth/providers`. Ids must be unique. */

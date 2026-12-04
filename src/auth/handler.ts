@@ -4,7 +4,7 @@ import { clientIpFrom, readJsonBody } from '../core/http'
 import { normalizeIp } from '../core/rate-limit'
 import { matchRoute, type RouteDef } from '../core/router'
 import { StorageError } from '../storage/types'
-import { resolveSession } from './session-state'
+import { isNativeRequest, resolveSession } from './session-state'
 import type { Deps, RouteContext } from './types'
 
 const MAX_BODY_BYTES = 16 * 1024
@@ -50,7 +50,8 @@ export function createHandler(deps: Deps, routes: readonly AuthRoute[]) {
         return response
       }
 
-      assertSameOrigin(request, trustedOrigins)
+      // A bearer request uses no cookie, so another site cannot ride on it.
+      if (!isNativeRequest(deps, request.headers)) assertSameOrigin(request, trustedOrigins)
 
       const state = await resolveSession(deps, request.headers)
       const { route } = match

@@ -30,6 +30,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Added
 
+- `native: { enabled: true }` in `createAuth` (off by default): a request carrying `Authorization: Bearer <session token>` is authenticated by that header alone, never by a cookie, and skips the origin check. The token is the ordinary opaque session token, so expiry and revocation work as for a cookie. `auth.api.getSession(headers)` and the Nuxt `getUserSession` read it too. First step of native app support.
 - A request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` while `ipHeader` is not configured logs `warn client_ip.proxy_header_ignored { header }` once. Behind a proxy the socket address is the proxy's, so every client shared one rate-limit bucket and one attacker could block sign-in for everybody, with nothing in the log. The header is still never trusted.
 - `createAuth`: one validated configuration (Zod), a Web-standard `handler(Request): Response`, `auth.api`, `auth.vault` and `auth.openapi()`.
 - OAuth 2.1 client written by hand: authorization code with PKCE S256 on every flow, `state` bound to the browser by a flow cookie, `nonce` and id_token verification with `jose`, the RFC 9207 `iss` check, exact redirect URIs. Sign-in and account linking (`intent=login|link`), several accounts per provider, at most one sign-in account per provider, auto-link only on a trusted email with a pre-account takeover guard.
