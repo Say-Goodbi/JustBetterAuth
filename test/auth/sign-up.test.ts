@@ -107,7 +107,8 @@ describe('POST /sign-up/email', () => {
 
   it('limits sign-ups per client address, and answers 429 with Retry-After', async () => {
     const t = setup()
-    for (let i = 0; i < 5; i++) {
+    // 20 an hour: a class or an office behind one address can still sign up together
+    for (let i = 0; i < 20; i++) {
       const r = await t.call('POST', '/sign-up/email', {
         body: { email: `u${i}@example.com`, password: GOOD_PASSWORD },
       })
@@ -129,10 +130,10 @@ describe('POST /sign-up/email', () => {
 
   it('shares one rate-limit bucket for every address in the same IPv6 /64', async () => {
     const t = setup()
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 20; i++) {
       await t.call('POST', '/sign-up/email', {
         body: { email: `u${i}@example.com`, password: GOOD_PASSWORD },
-        ip: `2001:db8:1:2::${i + 1}`,
+        ip: `2001:db8:1:2::${(i + 1).toString(16)}`,
       })
     }
     const limited = await t.call('POST', '/sign-up/email', {

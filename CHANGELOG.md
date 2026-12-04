@@ -8,6 +8,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Changed
 
+- **Behaviour change:** sign-in allows 30 attempts per 15 minutes per client address instead of 10, and sign-up 20 an hour instead of 5. People behind carrier-grade NAT, a school or an office share one address and were locked out; the per-account wrong-password limits (5 per 15 minutes per account and address, 30 an hour per account) carry most of the protection.
 - `POST /sessions/revoke-others` runs the `session.revoked` hooks side by side instead of one after another, so a slow hook no longer delays the response once per session. ARCHITECTURE.md now says hooks run inside the request.
 - The vault's refresh lock lives 30 s instead of 15 s, and callers wait up to 35 s for it. A provider call can take its whole 10 s timeout; with the database work after it, a 15 s lock could expire mid-refresh and let a second process refresh with the same refresh token, which providers that rotate refresh tokens answer by revoking the grant.
 - Migration 3 (`0003_expiry_indexes.sql`, applied by `migrate()`) indexes the expiry columns of `jba_session` and `jba_verification`, so `cleanup()` no longer scans whole tables. The Drizzle adapter's `cleanup()` deletes in batches of 1000, so a large backlog never holds a long lock. The README now shows how to schedule `cleanup()`: nothing deleted expired rows unless the app called it.

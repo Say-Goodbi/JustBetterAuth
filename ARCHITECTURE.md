@@ -69,7 +69,7 @@ The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `
 
 ## Rate limits
 
-Fixed windows in the `Kv`, per client address (IPv6 by /64) and per identifier: sign-in 10 per 15 min per address, and wrong passwords only: 5 per 15 min per account and address, 30 an hour per account (so a stranger who knows the address cannot lock its owner out); sign-up 5 an hour per address; mail 3 an hour per address; OAuth start 30 a minute. Answers carry `Retry-After`. The client address is the socket's unless the app declares how many proxies it trusts.
+Fixed windows in the `Kv`, per client address (IPv6 by /64) and per identifier: sign-in 30 per 15 min per address (people behind one NAT share it), and wrong passwords only: 5 per 15 min per account and address, 30 an hour per account (so a stranger who knows the address cannot lock its owner out); sign-up 20 an hour per address; mail 3 an hour per address; OAuth start 30 a minute. Answers carry `Retry-After`. The client address is the socket's unless the app declares how many proxies it trusts.
 
 ## Logging
 

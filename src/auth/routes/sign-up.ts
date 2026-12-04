@@ -27,7 +27,8 @@ const body = z.object({
 
 /** Caps the mail an address can receive from sign-ups; extra attempts still get the same answer. */
 export const SIGN_UP_ADDRESS_RULE = { name: 'sign-up:address', limit: 3, windowSeconds: 3600 }
-export const SIGN_UP_IP_RULE = { name: 'sign-up:ip', limit: 5, windowSeconds: 3600 }
+// Enough for a class or an office behind one address to sign up on the same morning.
+export const SIGN_UP_IP_RULE = { name: 'sign-up:ip', limit: 20, windowSeconds: 3600 }
 
 export function verificationUrl(deps: Deps, token: string): string {
   const url = new URL(deps.config.pages.verifyEmail, deps.config.baseUrl)

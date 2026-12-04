@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildDeps } from '../../src/auth/deps'
 import { createHandler, type AuthRoute } from '../../src/auth/handler'
+import { SIGN_IN_IP_RULE } from '../../src/auth/routes/sign-in'
 import { jsonResponse } from '../../src/core/http'
 import { StorageError } from '../../src/storage/types'
 import { GOOD_PASSWORD, ORIGIN, setup } from './helpers'
@@ -90,7 +91,7 @@ describe('dispatcher', () => {
 
   it('never lets a forwarded header choose the client address unless configured', async () => {
     const t = setup()
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < SIGN_IN_IP_RULE.limit; i++) {
       await t.call('POST', '/sign-in/email', {
         body: { email: `x${i}@example.com`, password: 'wrong password!' },
         headers: { 'x-forwarded-for': `1.1.1.${i}` },
@@ -103,7 +104,7 @@ describe('dispatcher', () => {
     expect(r.status).toBe(429)
 
     const proxied = setup({ ipHeader: { name: 'X-Forwarded-For', trustedProxies: 1 } })
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < SIGN_IN_IP_RULE.limit; i++) {
       await proxied.call('POST', '/sign-in/email', {
         body: { email: `x${i}@example.com`, password: 'wrong password!' },
         headers: { 'x-forwarded-for': `6.6.6.${i}, 203.0.113.50` },
