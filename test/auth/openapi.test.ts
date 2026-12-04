@@ -20,7 +20,9 @@ describe('auth.openapi()', () => {
       expect.objectContaining({ name: 'provider', in: 'path', required: true }),
     )
     const count = Object.values(paths).reduce((n, item) => n + Object.keys(item).length, 0)
-    expect(count).toBe(builtInRoutes({ emailPassword: { enabled: true } } as never).length)
+    expect(count).toBe(
+      builtInRoutes({ emailPassword: { enabled: true }, native: { enabled: false } } as never).length,
+    )
   })
 
   it('describes request bodies from the schemas the routes parse', () => {
@@ -40,7 +42,8 @@ describe('auth.openapi()', () => {
   })
 
   it('every route that reads a body declares its schema, and every route has a summary', () => {
-    for (const route of builtInRoutes({ emailPassword: { enabled: true } } as never)) {
+    const all = { emailPassword: { enabled: true }, native: { enabled: true } }
+    for (const route of builtInRoutes(all as never)) {
       expect(route.summary, `${route.method} ${route.path}`).toBeTruthy()
       if (route.handler.toString().includes('readBody()'))
         expect(route.body, `${route.method} ${route.path}`).toBeDefined()

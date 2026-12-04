@@ -29,6 +29,7 @@ import { readCookie, serializeClearCookie, serializeSessionCookie } from '../../
 import { StorageError, type Account, type User } from '../../storage/types'
 import { sessionCookie } from '../cookies'
 import { createChallenge } from '../mfa-challenge'
+import { createHandoff } from './native'
 import type { AuthRoute } from '../handler'
 import { cleanIdentity, newAccount, sealTokens } from '../oauth-accounts'
 import { parseBody } from '../parse'
@@ -64,7 +65,32 @@ const startQuery = z.object({
   returnTo: z.string().max(2048).optional(),
   loginHint: z.string().max(320).optional(),
   selectAccount: z.enum(['true', 'false']).default('false'),
+  /** A native app's sign-in: where to hand the result (one of `native.redirects`). */
+  redirect: z.string().max(2048).optional(),
+  /** The app's own PKCE challenge (S256), checked when it exchanges the code. */
+  codeChallenge: z.string().max(128).optional(),
 })
+
+const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+/**
+ * The native part of a start, or undefined for a web sign-in. A wrong one is the app's mistake,
+ * not the user's: answered as an error, never redirected to an address that is not on the list.
+ */
+function nativeTarget(
+  deps: Deps,
+  query: z.infer<typeof startQuery>,
+): Flow['native'] | undefined {
+  if (query.redirect === undefined && query.codeChallenge === undefined) return undefined
+  const valid =
+    deps.config.native.enabled &&
+    query.intent === 'login' &&
+    query.redirect !== undefined &&
+    deps.config.native.redirects.includes(query.redirect) &&
+    CHALLENGE_PATTERN.test(query.codeChallenge ?? '')
+  if (!valid) throw new AuthError('VALIDATION_ERROR')
+  return { redirect: query.redirect!, codeChallenge: query.codeChallenge! }
+}
 
 const redirectUriFor = (deps: Deps, provider: OAuthProvider) =>
   `${deps.config.baseUrl}${deps.config.basePath}/oauth/${provider.id}/callback`
@@ -102,6 +128,7 @@ export const oauthStart: AuthRoute = {
     await deps.limiter.enforce(OAUTH_START_RULE, ipKey(context.ip))
     const provider = providerOf(deps, context.params.provider)
     const query = parseBody(startQuery, Object.fromEntries(context.url.searchParams))
+    const native = nativeTarget(deps, query)
 
     // Linking needs a session, not a recent sign-in: a linked account only carries data, and making
     // it a way to sign in (`isLoginIdentity`) asks for a recent sign-in on its own.
@@ -130,6 +157,7 @@ export const oauthStart: AuthRoute = {
         scopes,
         returnTo: sanitizeReturnTo(query.returnTo),
         ...(query.loginHint ? { loginHint: query.loginHint } : {}),
+        ...(native ? { native } : {}),
       },
       deps.clock(),
     )
@@ -171,8 +199,12 @@ export const oauthCallback: AuthRoute = {
     // Set once this callback's flow is spent: the cookie then keeps only the other tabs' flows.
     // Until then (an unknown or forged state) the cookie is left alone.
     const flowCookies: string[] = []
+    let nativeRedirect: string | undefined
     try {
-      const result = await completeCallback(context, (cookie) => flowCookies.push(cookie))
+      const result = await completeCallback(context, (cookie, flow) => {
+        flowCookies.push(cookie)
+        nativeRedirect = flow.native?.redirect
+      })
       return redirect(result.location ?? `${deps.config.baseUrl}${result.returnTo}`, [
         ...result.cookies,
         ...flowCookies,
@@ -190,6 +222,12 @@ export const oauthCallback: AuthRoute = {
           providerError: error.details.providerError,
         })
       }
+      // A native sign-in reports back to the app, which has no web error page.
+      if (nativeRedirect) {
+        const appUrl = new URL(nativeRedirect)
+        appUrl.searchParams.set('error', code)
+        return redirect(appUrl.toString(), flowCookies)
+      }
       const errorUrl = new URL(deps.config.pages.error, deps.config.baseUrl)
       errorUrl.searchParams.set('code', code)
       return redirect(errorUrl.toString(), flowCookies)
@@ -206,7 +244,7 @@ interface CallbackResult {
 
 async function completeCallback(
   context: RouteContext,
-  setFlowCookie: (cookie: string) => void,
+  onFlowSpent: (cookie: string, flow: Flow) => void,
 ): Promise<CallbackResult> {
   const { deps } = context
   await deps.limiter.enforce(OAUTH_CALLBACK_RULE, ipKey(context.ip))
@@ -215,7 +253,7 @@ async function completeCallback(
   // The state is spent first, whatever else is wrong with the request.
   const held = readCookie(context.request.headers.get('cookie'), flowCookieName(deps))
   const flow = await consumeFlow(deps.kv, query.state ?? null, held)
-  setFlowCookie(flowCookie(deps, await bindingTokensWithout(held, flow)))
+  onFlowSpent(flowCookie(deps, await bindingTokensWithout(held, flow)), flow)
   const provider = providerOf(deps, context.params.provider)
   if (provider.id !== flow.provider) throw new AuthError('OAUTH_STATE_INVALID')
 
@@ -299,11 +337,12 @@ async function authorize(
   }
 }
 
-async function startSession(
+/** Signs `user` in after a provider sign-in; returns the new session token. */
+export async function startSession(
   context: RouteContext,
   user: User,
-  provider: OAuthProvider,
-): Promise<string[]> {
+  provider: OAuthProvider | { id: string },
+): Promise<string> {
   const { deps } = context
   // A new login never keeps an old token alive (session fixation).
   const held = await currentSession(deps, context.request.headers)
@@ -328,7 +367,7 @@ async function startSession(
     session: toPublicSession(issued.session),
     method: 'oauth',
   })
-  return [sessionCookie(deps, issued.token)[1]]
+  return issued.token
 }
 
 /**
@@ -376,6 +415,13 @@ async function signInWithAccount(
   } else {
     user = await loginWithNewAccount(deps, provider, identity, tokens)
   }
+  // A native app gets a one-time code; the session (or the second step) comes with the exchange.
+  if (flow.native) {
+    const code = await createHandoff(deps, { userId: user.id, provider: provider.id, ...flow.native })
+    const appUrl = new URL(flow.native.redirect)
+    appUrl.searchParams.set('code', code)
+    return { returnTo: flow.returnTo, location: appUrl.toString(), cookies: [] }
+  }
   // The provider normally owns multi-factor for social sign-in. An app can ask for ours as well.
   if (deps.config.twoFactor.applyToOAuthSignIn && user.twoFactorEnabled) {
     const challenge = await createChallenge(
@@ -387,7 +433,8 @@ async function signInWithAccount(
     page.searchParams.set('challenge', challenge)
     return { returnTo: flow.returnTo, location: page.toString(), cookies: [] }
   }
-  return { returnTo: flow.returnTo, cookies: await startSession(context, user, provider) }
+  const token = await startSession(context, user, provider)
+  return { returnTo: flow.returnTo, cookies: [sessionCookie(deps, token)[1]] }
 }
 
 async function loginWithNewAccount(

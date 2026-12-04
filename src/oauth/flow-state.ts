@@ -17,6 +17,8 @@ const flowSchema = z.object({
   scopes: z.array(z.string()),
   returnTo: z.string(),
   loginHint: z.string().optional(),
+  /** A sign-in started by a native app: where to hand the result, and the app's PKCE challenge. */
+  native: z.object({ redirect: z.string(), codeChallenge: z.string() }).optional(),
   /** SHA-256 (hex) of the value in the browser's flow cookie. */
   binding: z.string(),
   createdAt: z.number(),
