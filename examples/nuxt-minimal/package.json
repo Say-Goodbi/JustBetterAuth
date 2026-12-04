@@ -1,0 +1,15 @@
+{
+  "name": "justbetterauth-example-nuxt-minimal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
+    "justbetterauth": "link:../..",
+    "nuxt": "^4.7.0",
+    "vue": "^3.5.46"
+  }
+}
