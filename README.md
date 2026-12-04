@@ -168,6 +168,8 @@ export default defineEventHandler(async (event) => {
 
 Return reduced data, never the token. A user who never granted `repo` gets `SCOPE_MISSING`, one whose grant is gone `NEEDS_REAUTH`: ask them to link the account again.
 
+A runnable app with every page above, in memory so it needs no database: [examples/nuxt-minimal](examples/nuxt-minimal).
+
 ## Without Nuxt
 
 The core takes a `Request` and returns a `Response`; mount it on any framework that speaks Web standards:
