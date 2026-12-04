@@ -8,6 +8,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Changed
 
+- ARCHITECTURE.md documents the password-hashing throughput ceiling (roughly 50 to 150 hashes a second per instance on libuv's 4 default threads, shared with DNS lookups), `UV_THREADPOOL_SIZE` and scaling with several instances.
 - **Behaviour change:** sign-in allows 30 attempts per 15 minutes per client address instead of 10, and sign-up 20 an hour instead of 5. People behind carrier-grade NAT, a school or an office share one address and were locked out; the per-account wrong-password limits (5 per 15 minutes per account and address, 30 an hour per account) carry most of the protection.
 - `POST /sessions/revoke-others` runs the `session.revoked` hooks side by side instead of one after another, so a slow hook no longer delays the response once per session. ARCHITECTURE.md now says hooks run inside the request.
 - The vault's refresh lock lives 30 s instead of 15 s, and callers wait up to 35 s for it. A provider call can take its whole 10 s timeout; with the database work after it, a 15 s lock could expire mid-refresh and let a second process refresh with the same refresh token, which providers that rotate refresh tokens answer by revoking the grant.
