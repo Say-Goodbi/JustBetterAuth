@@ -67,6 +67,14 @@ The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `
 - Sign-up, forgot-password and resend always answer the same, and an unknown email still pays a full hash: no enumeration by answer or timing.
 - TOTP (RFC 6238, 6 digits, ±1 step, a step accepted once), secret sealed in the vault; ten single-use backup codes (about 79 bits each), shown once. Turning it off or making new codes needs the password, or a code for an account without one.
 
+### Throughput
+
+Each argon2id hash (19 MiB, t=2) takes tens of milliseconds and runs on libuv's threadpool, which has 4 threads by default: one instance handles roughly 50 to 150 sign-ins, sign-ups, password changes or resets a second. Requests beyond that wait in the pool's queue. The same pool serves the DNS lookups of outgoing `fetch` calls (token refreshes, id_token keys, the breached-password check), so a burst of sign-ins also delays them.
+
+- Raise the pool to the instance's cores before Node starts: `UV_THREADPOOL_SIZE=8 node .output/server/index.mjs`. Setting it from inside the app is too late once the pool has started.
+- Past that, run more instances: sessions live in PostgreSQL and limits and locks in the `Kv`, so instances share nothing in memory.
+- Lowering the argon2 parameters buys speed with security; keep at least OWASP's minimum.
+
 ## Rate limits
 
 Fixed windows in the `Kv`, per client address (IPv6 by /64) and per identifier: sign-in 30 per 15 min per address (people behind one NAT share it), and wrong passwords only: 5 per 15 min per account and address, 30 an hour per account (so a stranger who knows the address cannot lock its owner out); sign-up 20 an hour per address; mail 3 an hour per address; OAuth start 30 a minute. Answers carry `Retry-After`. The client address is the socket's unless the app declares how many proxies it trusts.
