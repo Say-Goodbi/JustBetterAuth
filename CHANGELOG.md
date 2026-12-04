@@ -8,6 +8,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Changed
 
+- The vault's refresh lock lives 30 s instead of 15 s, and callers wait up to 35 s for it. A provider call can take its whole 10 s timeout; with the database work after it, a 15 s lock could expire mid-refresh and let a second process refresh with the same refresh token, which providers that rotate refresh tokens answer by revoking the grant.
 - Migration 3 (`0003_expiry_indexes.sql`, applied by `migrate()`) indexes the expiry columns of `jba_session` and `jba_verification`, so `cleanup()` no longer scans whole tables. The Drizzle adapter's `cleanup()` deletes in batches of 1000, so a large backlog never holds a long lock. The README now shows how to schedule `cleanup()`: nothing deleted expired rows unless the app called it.
 - A second-factor challenge claims each attempt before the code is checked. Wrong answers were counted only after the check, so codes sent all at once on one challenge were all checked; now no more than five are, whatever arrives together.
 - The `nuxt` peer dependency now needs `^4.6.4`: earlier 4.x releases have published security advisories (nuxt, `@nuxt/nitro-server`, `@nuxt/vite-builder`). The minimum versions of `jose` and `zod` rise to the current patch releases.

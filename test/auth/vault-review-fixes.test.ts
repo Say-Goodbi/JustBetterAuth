@@ -27,7 +27,7 @@ describe('a lock that expires during a slow refresh', () => {
     t.mock.knobs.delayRefreshMs = 200
     const first = t.auth.vault.getAccessToken({ userId: user.id, provider: 'mock' })
     await new Promise((resolve) => setTimeout(resolve, 40))
-    t.clock.advance(16_000) // the first refresher's lock runs out while it is still waiting for the provider
+    t.clock.advance(31_000) // the first refresher's lock runs out while it is still waiting for the provider
     const second = createAuth(t.options).vault.getAccessToken({ userId: user.id, provider: 'mock' })
     const results = await Promise.allSettled([first, second])
     expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
@@ -145,14 +145,21 @@ describe('the lock release', () => {
   it("callers wait at least as long as a dead holder's lock lives", async () => {
     const { t, user, account } = await connected()
     t.clock.advance(3600 * 1000)
-    await t.kv.set(`lock:refresh:${account.id}`, 'dead', 15_000)
+    await t.kv.set(`lock:refresh:${account.id}`, 'dead', 30_000)
     const pending = t.auth.vault.getAccessToken({ userId: user.id, provider: 'mock' })
-    // the defaults must allow waiting out a 15 s lock
+    // the defaults must allow waiting out the default 30 s lock
     const { createVault } = await import('../../src/auth/vault')
     const { buildDeps } = await import('../../src/auth/deps')
     void createVault(buildDeps(t.options))
-    t.clock.advance(16_000)
+    t.clock.advance(31_000)
     await expect(pending).resolves.toBeDefined()
+  })
+
+  it('the lock outlives a provider call that runs to its timeout, with room for the database', async () => {
+    const { DEFAULT_TIMING } = await import('../../src/auth/vault')
+    const { DEFAULT_TIMEOUT_MS } = await import('../../src/oauth/http')
+    expect(DEFAULT_TIMING.lockTtlMs - DEFAULT_TIMEOUT_MS).toBeGreaterThanOrEqual(15_000)
+    expect(DEFAULT_TIMING.waitMs).toBeGreaterThan(DEFAULT_TIMING.lockTtlMs)
   })
 })
 

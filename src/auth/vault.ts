@@ -61,12 +61,14 @@ export interface VaultTiming {
   waitMs: number
 }
 
-// A caller must be able to wait out the lock of a holder that died: waitMs > lockTtlMs.
-const DEFAULT_TIMING: VaultTiming = {
+// The lock must outlive a provider call that runs to its 10 s timeout plus the database work, or a
+// second process refreshes with the same refresh token. A caller must be able to wait out the
+// lock of a holder that died: waitMs > lockTtlMs.
+export const DEFAULT_TIMING: VaultTiming = {
   skewMs: 60_000,
-  lockTtlMs: 15_000,
+  lockTtlMs: 30_000,
   pollMs: 50,
-  waitMs: 20_000,
+  waitMs: 35_000,
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
