@@ -130,7 +130,7 @@ The same operations exist on the server as `auth.api` (`getSession`, `listAccoun
 
 ## Hooks
 
-`user.created`, `session.created`, `session.revoked`, `account.linked`, `account.unlinked`, `account.needsReauth`, `authorize.signIn` (can refuse a sign-in), `password.changed`, `twoFactor.enabled`, `twoFactor.disabled`. Hook payloads never contain a token or a secret; a failing hook is logged and does not break the request, except `authorize.signIn`.
+`user.created`, `session.created`, `session.revoked`, `account.linked`, `account.unlinked`, `account.needsReauth`, `authorize.signIn` (can refuse a sign-in), `password.changed`, `twoFactor.enabled`, `twoFactor.disabled`. Hook payloads never contain a token or a secret; a failing hook is logged and does not break the request, except `authorize.signIn`. Hooks run inside the request and the response waits for them: hand slow work (emails, webhooks, analytics) to a queue instead of awaiting it. When one action fires a hook several times, as revoking every other session does, those calls run side by side.
 
 ## Compared with Better Auth
 

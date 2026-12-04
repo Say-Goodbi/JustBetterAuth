@@ -51,13 +51,16 @@ export const revokeOtherSessions: AuthRoute = {
       (s) => s.id !== session.id,
     )
     const count = await deps.sessions.revokeAll(user.id, { except: session.id })
-    for (const other of others) {
-      await deps.runHook('session.revoked', {
-        userId: user.id,
-        sessionId: other.id,
-        reason: 'revoke_others',
-      })
-    }
+    // runHook never throws, so one failing hook cannot stop the others.
+    await Promise.all(
+      others.map((other) =>
+        deps.runHook('session.revoked', {
+          userId: user.id,
+          sessionId: other.id,
+          reason: 'revoke_others',
+        }),
+      ),
+    )
     return jsonResponse(200, { status: 'revoked', count })
   },
 }

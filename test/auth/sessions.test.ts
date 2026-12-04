@@ -105,6 +105,27 @@ describe('POST /sessions/revoke-others', () => {
     expect(await t.storage.sessions.listByUser(user.id)).toHaveLength(1)
   })
 
+  it('runs the session.revoked hooks side by side, not one after another', async () => {
+    let active = 0
+    let most = 0
+    const revoked: string[] = []
+    const { t, a } = await twoSessions({
+      hooks: {
+        'session.revoked': async ({ sessionId }) => {
+          most = Math.max(most, ++active)
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          active--
+          revoked.push(sessionId)
+        },
+      },
+    })
+    await t.call('POST', '/sign-in/email', { body: creds, ip: '198.51.100.3' })
+    const r = await t.call('POST', '/sessions/revoke-others', { cookie: a })
+    expect(r.json).toEqual({ status: 'revoked', count: 2 })
+    expect(revoked).toHaveLength(2)
+    expect(most).toBe(2)
+  })
+
   it('needs a session and a same-origin request', async () => {
     const { t, a } = await twoSessions()
     expect((await t.call('POST', '/sessions/revoke-others')).status).toBe(401)
