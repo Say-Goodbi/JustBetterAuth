@@ -75,9 +75,46 @@ Fixed windows in the `Kv`, per client address (IPv6 by /64) and per identifier: 
 
 One redacting logger: values under keys like `token`, `secret`, `password`, `cookie`, `code`, `state`, and anything shaped like a JWT, never reach the output.
 
+## Database
+
+PostgreSQL (needs `citext`). The library owns the `jba_*` tables; an app's own tables can reference `jba_user(id)`. `migrate(db)` applies the numbered SQL in `migrations/` (embedded in `migrations.generated.ts`), in one transaction under an advisory lock, records them in `jba_migrations`, and refuses a database newer than the library. Shipped migrations are never edited. The Drizzle definitions mirror the SQL, and drift tests compare them with a real database.
+
+```
+jba_user           id uuid pk, email citext unique, email_verified_at, name, image,
+                   password_hash (argon2id, null = no password), two_factor_enabled, created_at, updated_at
+jba_account        one linked third-party account
+                   id uuid pk (generated before insert: it is the encryption AAD), user_id fk cascade,
+                   provider, provider_account_id, email, email_trusted, label, is_login_identity,
+                   scopes text[], access_token_enc bytea, refresh_token_enc bytea, enc_key_version,
+                   expires_at, status (active | needs_reauth | revoked), profile jsonb, last_refreshed_at
+                   UNIQUE (provider, provider_account_id)
+                   UNIQUE (user_id, provider) WHERE is_login_identity
+jba_session        id, user_id fk cascade, token_hash bytea unique (SHA-256 of the cookie),
+                   expires_at (sliding), absolute_expires_at, ip inet, user_agent,
+                   mfa_verified_at, amr text[]; indexed on both expiry columns
+jba_verification   single-use emailed tokens: type (verify_email | reset_password), token_hash,
+                   expires_at, consumed_at; indexed on expires_at and on consumed_at where set
+jba_two_factor     user_id pk, secret_enc, enc_key_version, confirmed_at, last_used_step
+jba_backup_code    id, user_id, code_hash, used_at; UNIQUE (user_id, code_hash)
+```
+
+A user always keeps one way to sign in: a password or a sign-in account (`LAST_LOGIN_METHOD`). `auth.api.cleanup()` deletes expired sessions and expired or used links, in batches; the app schedules it.
+
+Short-lived keys live in the `Kv` (Redis prefixes them with `jba:`):
+
+| Key | Contents | Lifetime |
+| --- | --- | --- |
+| `flow:{state}` | OAuth flow: PKCE verifier, nonce, intent, return path | 10 min, read once |
+| `mfa:{challenge}`, `mfa-attempts:{challenge}` | pending two-step sign-in and its attempt count | 5 min |
+| `lock:refresh:{account}` | single-flight token refresh | 15 s |
+| `jwks:{uri}` | provider signing keys | 1 h |
+| `rl:*`, `mfa-failures:*` | rate limits | per window |
+
+Losing the `Kv` signs nobody out (sessions are in Postgres): only sign-ins and two-step challenges in progress restart.
+
 ## HTTP routes
 
-Mounted under the app's base path (the dashboard uses `/api/auth`). JSON in and out; every non-GET request passes the origin check.
+Mounted under the app's base path (`/api/auth` by default in the Nuxt module). JSON in and out; every non-GET request passes the origin check.
 
 | Route                                                                          | Purpose                                                                   |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |

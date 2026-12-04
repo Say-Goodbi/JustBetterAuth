@@ -9,6 +9,8 @@ import type { Deps, RouteContext } from './types'
 
 const MAX_BODY_BYTES = 16 * 1024
 const MAX_USER_AGENT = 256
+/** Headers that reverse proxies add; their presence means the socket address is a proxy's. */
+const PROXY_HEADERS = ['x-forwarded-for', 'forwarded', 'x-real-ip']
 
 export type AuthRoute = RouteDef<RouteContext>
 
@@ -29,6 +31,7 @@ export function createHandler(deps: Deps, routes: readonly AuthRoute[]) {
   const { basePath, trustedOrigins, ipHeader } = deps.config
 
   let warnedIp = false
+  let warnedProxy = false
 
   return async function handle(request: Request, socket: { ip?: string } = {}): Promise<Response> {
     try {
@@ -59,6 +62,19 @@ export function createHandler(deps: Deps, routes: readonly AuthRoute[]) {
       }
 
       const ip = clientIpFrom(request, socket.ip, ipHeader)
+      if (!ipHeader && !warnedProxy) {
+        // A proxy header with no `ipHeader` configured: the socket address is most likely the
+        // proxy's, so every client shares one rate-limit bucket and one attacker can block sign-in
+        // for everybody. Only a warning: the header itself is never trusted (anyone can send one).
+        const header = PROXY_HEADERS.find((name) => request.headers.has(name))
+        if (header) {
+          warnedProxy = true
+          deps.logger.log('warn', 'client_ip.proxy_header_ignored', {
+            header,
+            hint: 'behind a proxy, set ipHeader: { name, trustedProxies } in createAuth',
+          })
+        }
+      }
       if (!warnedIp && normalizeIp(ip) === null) {
         warnedIp = true
         deps.logger.log('warn', 'client_ip.unavailable', {

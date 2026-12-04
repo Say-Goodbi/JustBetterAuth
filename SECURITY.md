@@ -26,9 +26,9 @@ Before `1.0`, only the latest minor gets security fixes. The support policy for 
 
 ## What is in scope
 
-Anything that breaks a rule of the [security model](https://github.com/Say-Goodbi/A-DasHboarD/blob/main/packages/justbetterauth/ARCHITECTURE.md): token or secret disclosure, encryption or AAD flaws, session fixation or theft, CSRF or Origin bypasses, OAuth flow flaws (state, PKCE, nonce, issuer, redirect), account takeover through linking or email trust, rate-limit bypasses, enumeration beyond the limitations documented there, two-factor bypasses.
+Anything that breaks a rule of the [security model](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md): token or secret disclosure, encryption or AAD flaws, session fixation or theft, CSRF or Origin bypasses, OAuth flow flaws (state, PKCE, nonce, issuer, redirect), account takeover through linking or email trust, rate-limit bypasses, enumeration beyond the limitations documented there, two-factor bypasses.
 
-Out of scope, as the security model states: a compromised host, a malicious dependency, a user's compromised provider account, network-level denial of service, and the [known limitations](https://github.com/Say-Goodbi/A-DasHboarD/blob/main/packages/justbetterauth/ARCHITECTURE.md#known-limitations) listed there (a report that one of them is worse than described is welcome).
+Out of scope, as the security model states: a compromised host, a malicious dependency, a user's compromised provider account, network-level denial of service, and the [known limitations](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md#known-limitations) listed there (a report that one of them is worse than described is welcome).
 
 ## Secure defaults
 

@@ -29,7 +29,7 @@ describe('migrate (real Postgres)', () => {
   it('creates the schema on an empty database, including the citext extension', async () => {
     expect(await schemaVersion(conn.db)).toBe(0)
     const result = await migrate(conn.db)
-    expect(result).toEqual({ applied: [1, 2], version: 2 })
+    expect(result).toEqual({ applied: [1, 2, 3], version: 3 })
     for (const table of [
       'jba_user',
       'jba_account',
@@ -41,19 +41,19 @@ describe('migrate (real Postgres)', () => {
     ]) {
       expect(await tableExists(table)).toBe(true)
     }
-    expect(await schemaVersion(conn.db)).toBe(2)
+    expect(await schemaVersion(conn.db)).toBe(3)
   })
 
   it('is idempotent', async () => {
     await migrate(conn.db)
-    expect(await migrate(conn.db)).toEqual({ applied: [], version: 2 })
+    expect(await migrate(conn.db)).toEqual({ applied: [], version: 3 })
   })
 
   it('survives several processes migrating at once: exactly one applies it', async () => {
     const results = await Promise.all(Array.from({ length: 6 }, () => migrate(conn.db)))
     // exactly one process applied the migrations, each of them once
-    expect(results.flatMap((result) => result.applied)).toEqual([1, 2])
-    expect(results.every((result) => result.version === 2)).toBe(true)
+    expect(results.flatMap((result) => result.applied)).toEqual([1, 2, 3])
+    expect(results.every((result) => result.version === 3)).toBe(true)
   })
 
   it('is all-or-nothing: a failing migration leaves no trace of earlier ones', async () => {

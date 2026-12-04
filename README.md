@@ -2,7 +2,7 @@
 
 Secure-by-default authentication for TypeScript apps whose users connect third-party accounts: sign-in, sessions, and a **token vault** that lets your server call Google, GitHub, Spotify and others on a user's behalf, safely and from background jobs.
 
-> **Status: `0.x`.** Published to npm from CI when a `vX.Y.Z` tag is pushed (see [CONTRIBUTING.md](CONTRIBUTING.md#releasing-maintainers)); until the first release, install it from a tarball (see the quick start). It is used by the [Dashboard](https://github.com/Say-Goodbi/A-DasHboarD) app; `pnpm pack` makes a working tarball. The API may change between minor versions (see the [changelog](CHANGELOG.md)).
+> **Status: `0.x`.** Published to npm from CI when a `vX.Y.Z` tag is pushed (see [CONTRIBUTING.md](CONTRIBUTING.md#releasing-maintainers)); until the first release, install it from a tarball (see the quick start). `pnpm pack` makes a working tarball. The API may change between minor versions (see the [changelog](CHANGELOG.md)).
 
 ## Why
 
@@ -33,7 +33,7 @@ Providers: Google, Microsoft, GitHub, Spotify, LinkedIn (sign-in only) and any O
 | Email auto-link         | Only when the provider vouches for the address (Microsoft only with `xms_edov`)                                                               | Fixed for the built-in providers; the generic `oidc()` provider takes your own `emailTrust` rule |
 | Logging                 | Values under token, secret, password, cookie… keys and anything shaped like a JWT are redacted                                                | No                                                                                               |
 
-The whole model, with its threat table and known limitations: [security model](https://github.com/Say-Goodbi/A-DasHboarD/blob/main/packages/justbetterauth/ARCHITECTURE.md). To report a vulnerability: [SECURITY.md](SECURITY.md).
+The whole model, with its threat table and known limitations: [security model](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md). To report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Quick start (Nuxt, Drizzle, PostgreSQL, Redis)
 
@@ -119,6 +119,19 @@ export default defineNitroPlugin(async () => {
 })
 ```
 
+Expired sessions and used or expired email links stay in the database until `cleanup()` deletes them. Schedule it, in `server/plugins/cleanup.ts`:
+
+```ts
+// Hourly; several instances running it at once is harmless. On serverless, call
+// useServerAuth().api.cleanup() from your platform's cron instead.
+export default defineNitroPlugin(() => {
+  const hourly = setInterval(() => {
+    useServerAuth().api.cleanup().catch((error) => console.error('auth cleanup failed', error))
+  }, 60 * 60 * 1000)
+  hourly.unref()
+})
+```
+
 **The pages are yours.** The library redirects to, or emails links to, pages your app provides: the `loginRoute`, `/verify-email` and `/reset-password` (they read `?token=`, remove it from the address bar and POST it), `/two-factor` (the second-factor challenge) and `/auth-error` (`?code=`). Change the paths with `pages` in `createAuth`. Inside your pages:
 
 ```vue
@@ -153,7 +166,7 @@ export default defineEventHandler(async (event) => {
 })
 ```
 
-Return reduced data, never the token. A user who never granted `repo` gets `SCOPE_MISSING`, one whose grant is gone `NEEDS_REAUTH`: ask them to link the account again. [`examples/nuxt-minimal`](https://github.com/Say-Goodbi/A-DasHboarD/tree/main/examples/nuxt-minimal) is a complete app that runs with no database and no provider registration (in-memory storage and a mock provider), and is the module's end-to-end test.
+Return reduced data, never the token. A user who never granted `repo` gets `SCOPE_MISSING`, one whose grant is gone `NEEDS_REAUTH`: ask them to link the account again.
 
 ## Without Nuxt
 
@@ -163,20 +176,20 @@ The core takes a `Request` and returns a `Response`; mount it on any framework t
 const response = await auth.handler(request, { ip: clientAddress })
 ```
 
-Pass the socket address as `ip`: without it every client shares one rate-limit bucket. Behind a proxy (the Nuxt module also passes the socket address, which is then the proxy's), set `ipHeader: { name: 'x-forwarded-for', trustedProxies: 1 }` in `createAuth`, with the number of proxies you run.
+Pass the socket address as `ip`: without it every client shares one rate-limit bucket. Behind a proxy (the Nuxt module also passes the socket address, which is then the proxy's), set `ipHeader: { name: 'x-forwarded-for', trustedProxies: 1 }` in `createAuth`, with the number of proxies you run. Until you do, a request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` logs `client_ip.proxy_header_ignored` once: every client then shares the proxy's rate-limit bucket, and one attacker can block sign-in for everybody.
 
 ## Providers
 
-Register each provider's redirect URI as `${baseUrl}${basePath}/oauth/<provider>/callback`. Per-provider facts (scopes, email trust, refresh behaviour, quirks such as Spotify's `127.0.0.1` loopback rule or Microsoft's `xms_edov` claim): [providers](https://github.com/Say-Goodbi/A-DasHboarD/blob/main/packages/justbetterauth/ARCHITECTURE.md#oauth).
+Register each provider's redirect URI as `${baseUrl}${basePath}/oauth/<provider>/callback`. Per-provider facts (scopes, email trust, refresh behaviour, quirks such as Spotify's `127.0.0.1` loopback rule or Microsoft's `xms_edov` claim): [providers](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md#oauth).
 
 ## Documentation
 
-- [Architecture](https://github.com/Say-Goodbi/A-DasHboarD/blob/main/packages/justbetterauth/ARCHITECTURE.md): the OAuth flows, the vault, sessions, two-step sign-in, HTTP routes, hooks and the security model.
-- [Database](https://github.com/Say-Goodbi/A-DasHboarD/blob/main/docs/database.md): the `jba_*` tables and the short-lived keys.
+- [Architecture](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md): the OAuth flows, the vault, sessions, two-step sign-in, HTTP routes, hooks and the security model.
+- [Database](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md#database): the `jba_*` tables and the short-lived keys.
 
 ## Compared with Better Auth
 
-Checked against better-auth 1.7.7 with its default options, on 2026-10-08: run with code, except the rate-limit row, which was read from its source. The [comparison script](https://github.com/Say-Goodbi/A-DasHboarD/blob/main/packages/justbetterauth/scripts/comparison-check.mjs) reproduces them.
+Checked against better-auth 1.7.7 with its default options, on 2026-10-08: run with code, except the rate-limit row, which was read from its source. The [comparison script](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/scripts/comparison-check.mjs) reproduces them.
 
 |                                          | Better Auth 1.7.7                                                                                            | JustBetterAuth                                                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

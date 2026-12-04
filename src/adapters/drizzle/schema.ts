@@ -106,7 +106,11 @@ export const jbaSession = pgTable(
       .notNull()
       .default(sql`'{}'`),
   },
-  (table) => [index('jba_session_user_idx').on(table.userId)],
+  (table) => [
+    index('jba_session_user_idx').on(table.userId),
+    index('jba_session_expires_idx').on(table.expiresAt),
+    index('jba_session_absolute_expires_idx').on(table.absoluteExpiresAt),
+  ],
 )
 
 export const jbaVerification = pgTable(
@@ -124,6 +128,10 @@ export const jbaVerification = pgTable(
   },
   (table) => [
     index('jba_verification_user_idx').on(table.userId),
+    index('jba_verification_expires_idx').on(table.expiresAt),
+    index('jba_verification_consumed_idx')
+      .on(table.consumedAt)
+      .where(sql`${table.consumedAt} is not null`),
     check('jba_verification_type_check', sql`${table.type} in ('verify_email', 'reset_password')`),
   ],
 )

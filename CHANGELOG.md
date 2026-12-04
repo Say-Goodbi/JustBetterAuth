@@ -8,6 +8,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Changed
 
+- Migration 3 (`0003_expiry_indexes.sql`, applied by `migrate()`) indexes the expiry columns of `jba_session` and `jba_verification`, so `cleanup()` no longer scans whole tables. The Drizzle adapter's `cleanup()` deletes in batches of 1000, so a large backlog never holds a long lock. The README now shows how to schedule `cleanup()`: nothing deleted expired rows unless the app called it.
 - A second-factor challenge claims each attempt before the code is checked. Wrong answers were counted only after the check, so codes sent all at once on one challenge were all checked; now no more than five are, whatever arrives together.
 - The `nuxt` peer dependency now needs `^4.6.4`: earlier 4.x releases have published security advisories (nuxt, `@nuxt/nitro-server`, `@nuxt/vite-builder`). The minimum versions of `jose` and `zod` rise to the current patch releases.
 - The OAuth flow cookie holds up to three flows instead of one. Starting a sign-in or link in a second tab no longer breaks the first, and another site sending the browser to `/oauth/:provider/start` no longer wipes out a flow in progress. A callback removes only its own flow from the cookie, and one with an unknown `state` leaves the cookie alone.
@@ -25,6 +26,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Added
 
+- A request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` while `ipHeader` is not configured logs `warn client_ip.proxy_header_ignored { header }` once. Behind a proxy the socket address is the proxy's, so every client shared one rate-limit bucket and one attacker could block sign-in for everybody, with nothing in the log. The header is still never trusted.
 - `createAuth`: one validated configuration (Zod), a Web-standard `handler(Request): Response`, `auth.api`, `auth.vault` and `auth.openapi()`.
 - OAuth 2.1 client written by hand: authorization code with PKCE S256 on every flow, `state` bound to the browser by a flow cookie, `nonce` and id_token verification with `jose`, the RFC 9207 `iss` check, exact redirect URIs. Sign-in and account linking (`intent=login|link`), several accounts per provider, at most one sign-in account per provider, auto-link only on a trusted email with a pre-account takeover guard.
 - Providers: Google, Microsoft, GitHub, Spotify, LinkedIn (sign-in) and generic OIDC from a discovery URL.
