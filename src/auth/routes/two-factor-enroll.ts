@@ -8,7 +8,7 @@ import {
 } from '../../twofactor/backup-codes'
 import { base32Encode } from '../../twofactor/base32'
 import { generateTotpSecret, otpauthUri, verifyTotp } from '../../twofactor/totp'
-import { sessionCookie } from '../cookies'
+import { sessionAnswer } from '../cookies'
 import type { AuthRoute } from '../handler'
 import { parseBody } from '../parse'
 import { openSecret, proveOwnership } from '../two-factor'
@@ -111,6 +111,6 @@ export const confirmTwoFactor: AuthRoute = {
       return deps.sessions.rotate(session, tx)
     })
     await deps.runHook('twoFactor.enabled', { userId: user.id })
-    return jsonResponse(200, { backupCodes }, [sessionCookie(deps, issued.token)])
+    return sessionAnswer(context, { backupCodes }, issued.token)
   },
 }

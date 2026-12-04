@@ -5,12 +5,16 @@ import type { Deps, SessionState } from './types'
 const BEARER = /^bearer (\S+)$/i
 
 /**
- * A native-app request: `native.enabled` and an `Authorization: Bearer` header. Its session comes
- * from that header only, never from a cookie, so nothing about it is ambient and the origin
- * check does not apply.
+ * A native-app request: `native.enabled` and an `Authorization: Bearer` or `x-jba-client: native`
+ * header. Its session comes from the bearer header only and a new one is answered in the body,
+ * never as a cookie: nothing about it is ambient, so the origin check does not apply.
  */
 export function isNativeRequest(deps: Deps, headers: Headers): boolean {
-  return deps.config.native.enabled && /^bearer /i.test(headers.get('authorization') ?? '')
+  return (
+    deps.config.native.enabled &&
+    (/^bearer /i.test(headers.get('authorization') ?? '') ||
+      headers.get('x-jba-client') === 'native')
+  )
 }
 
 function sessionToken(deps: Deps, headers: Headers): string | null {

@@ -30,6 +30,7 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Added
 
+- With `native.enabled`, a request carrying `x-jba-client: native` (or a bearer token) gets each new session token as `sessionToken` in the JSON body and no cookie: email sign-in, two-factor verify, password change, two-factor confirm and disable. Such a request skips the origin check: it neither reads nor sets a cookie. A browser never receives the token in a body.
 - `examples/nuxt-minimal`: a runnable Nuxt app with in-memory storage: sign-up with verification and reset, sign-in, the two-step page, GitHub sign-in and linking, and a server route that calls GitHub through the vault.
 - `native: { enabled: true }` in `createAuth` (off by default): a request carrying `Authorization: Bearer <session token>` is authenticated by that header alone, never by a cookie, and skips the origin check. The token is the ordinary opaque session token, so expiry and revocation work as for a cookie. `auth.api.getSession(headers)` and the Nuxt `getUserSession` read it too. First step of native app support.
 - A request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` while `ipHeader` is not configured logs `warn client_ip.proxy_header_ignored { header }` once. Behind a proxy the socket address is the proxy's, so every client shared one rate-limit bucket and one attacker could block sign-in for everybody, with nothing in the log. The header is still never trusted.

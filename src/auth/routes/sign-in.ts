@@ -4,7 +4,7 @@ import { AuthError } from '../../core/errors'
 import { jsonResponse } from '../../core/http'
 import { ipKey, normalizeIp } from '../../core/rate-limit'
 import { normalizePassword } from '../../password/policy'
-import { clearSessionCookie, sessionCookie } from '../cookies'
+import { clearSessionCookie, sessionAnswer } from '../cookies'
 import type { AuthRoute } from '../handler'
 import { parseBody } from '../parse'
 import { createChallenge } from '../mfa-challenge'
@@ -103,6 +103,6 @@ export const signIn: AuthRoute = {
       session: toPublicSession(issued.session),
       method: 'password',
     })
-    return jsonResponse(200, { user: publicUser }, [sessionCookie(deps, issued.token)])
+    return sessionAnswer(context, { user: publicUser }, issued.token)
   },
 }

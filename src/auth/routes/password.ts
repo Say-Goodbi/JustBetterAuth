@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { normalizeEmail } from '../../core/email'
 import { AuthError } from '../../core/errors'
-import { sessionCookie } from '../cookies'
+import { sessionAnswer } from '../cookies'
 import { jsonResponse } from '../../core/http'
 import { ipKey } from '../../core/rate-limit'
 import { preparePassword } from '../../password/policy'
@@ -141,6 +141,6 @@ export const changePassword: AuthRoute = {
       user: { id: user.id, ...(user.name ? { name: user.name } : {}) },
     })
     await deps.runHook('password.changed', { userId: user.id })
-    return jsonResponse(200, { status: 'password_changed' }, [sessionCookie(deps, issued.token)])
+    return sessionAnswer(context, { status: 'password_changed' }, issued.token)
   },
 }
