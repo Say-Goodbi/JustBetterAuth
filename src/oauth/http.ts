@@ -1,7 +1,7 @@
 import { AuthError } from '../core/errors'
 import type { Http } from './provider'
 
-const DEFAULT_TIMEOUT_MS = 10_000
+export const DEFAULT_TIMEOUT_MS = 10_000
 const DEFAULT_MAX_BYTES = 1024 * 1024
 
 export interface HttpResult {

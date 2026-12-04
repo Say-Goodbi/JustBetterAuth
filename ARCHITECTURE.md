@@ -106,7 +106,7 @@ Short-lived keys live in the `Kv` (Redis prefixes them with `jba:`):
 | --- | --- | --- |
 | `flow:{state}` | OAuth flow: PKCE verifier, nonce, intent, return path | 10 min, read once |
 | `mfa:{challenge}`, `mfa-attempts:{challenge}` | pending two-step sign-in and its attempt count | 5 min |
-| `lock:refresh:{account}` | single-flight token refresh | 15 s |
+| `lock:refresh:{account}` | single-flight token refresh | 30 s |
 | `jwks:{uri}` | provider signing keys | 1 h |
 | `rl:*`, `mfa-failures:*` | rate limits | per window |
 
