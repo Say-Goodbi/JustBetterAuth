@@ -4,7 +4,9 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
-Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` tag is pushed.
+## 0.1.0 - 2026-12-04
+
+Native app support (bearer session tokens, provider sign-in through the system browser), the security fixes from the November audit and the scalability work. Read the **Behaviour change** entries before upgrading.
 
 ### Changed
 
@@ -20,6 +22,21 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 - **Behaviour change:** `twoFactor.applyToOAuthSignIn` now defaults to `true`. A user who turned two-step sign-in on is asked for it after a provider sign-in too, not only after a password. Before, a linked sign-in account skipped it, so the second factor was only as strong as the weakest provider. Set `applyToOAuthSignIn: false` to keep the old behaviour; the app's `/two-factor` page must handle the challenge either way.
 - Unlinking an account deletes it first and tells the provider afterwards, outside the per-user lock. The provider call could outlast the 10 s lock, so two unlinks at once could both pass the "last way to sign in" check and leave a user with no way to sign in. The `account.unlinked` hook still runs after the provider call.
 - Email and password sign-in no longer lets a stranger lock an account: the per-account limit counted every attempt from any address, so five junk tries every 15 minutes kept the owner out. Only wrong passwords count now, 5 per 15 minutes per account and client address, plus 30 an hour per account across all addresses. `RateLimiter` gains `check()`, which tests a limit without counting a hit.
+
+### Added
+
+- Provider sign-in for native apps: `native.redirects` lists where a sign-in may return (an app scheme, an https app link, or loopback http). `/oauth/:provider/start?redirect=…&codeChallenge=…` runs the usual browser-bound flow in the system browser and hands the app a single-use, one-minute code; `POST /oauth/exchange { code, codeVerifier }` checks the app's PKCE pair and answers a session token or a two-step challenge. Errors return to the app as `?error=CODE`. The README has a mobile section.
+- With `native.enabled`, a request carrying `x-jba-client: native` (or a bearer token) gets each new session token as `sessionToken` in the JSON body and no cookie: email sign-in, two-factor verify, password change, two-factor confirm and disable. Such a request skips the origin check: it neither reads nor sets a cookie. A browser never receives the token in a body.
+- `examples/nuxt-minimal`: a runnable Nuxt app with in-memory storage: sign-up with verification and reset, sign-in, the two-step page, GitHub sign-in and linking, and a server route that calls GitHub through the vault.
+- `native: { enabled: true }` in `createAuth` (off by default): a request carrying `Authorization: Bearer <session token>` is authenticated by that header alone, never by a cookie, and skips the origin check. The token is the ordinary opaque session token, so expiry and revocation work as for a cookie. `auth.api.getSession(headers)` and the Nuxt `getUserSession` read it too. First step of native app support.
+- A request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` while `ipHeader` is not configured logs `warn client_ip.proxy_header_ignored { header }` once. Behind a proxy the socket address is the proxy's, so every client shared one rate-limit bucket and one attacker could block sign-in for everybody, with nothing in the log. The header is still never trusted.
+
+## 0.0.2 - 2026-10-19
+
+The first releases published to npm (0.0.1 and 0.0.2).
+
+### Changed
+
 - `useAuth().accounts.link(provider, { selectAccount: true })` (and `signIn.oauth`) ask the provider for its account picker; `github()` now sends `prompt=select_account` for it, as Google, Microsoft and Spotify already did. Without it, a person still signed in at the provider is linked again to the same account at once, with no screen.
 - Linking an account (`intent=link`) needs a session but no longer a recent sign-in: a linked account only carries data, and making it a sign-in account still needs a recent sign-in. Asking people to sign in again before every link sent them in circles, above all those without a password.
 - `PublicUser.hasPassword`: false for a user who signed up through a provider, so an app can ask for a code (two-step changes) or a provider (signing in again) instead of a password they do not have.
@@ -30,11 +47,6 @@ Not published to npm yet. CI publishes to npm, with provenance, when a `vX.Y.Z` 
 
 ### Added
 
-- Provider sign-in for native apps: `native.redirects` lists where a sign-in may return (an app scheme, an https app link, or loopback http). `/oauth/:provider/start?redirect=…&codeChallenge=…` runs the usual browser-bound flow in the system browser and hands the app a single-use, one-minute code; `POST /oauth/exchange { code, codeVerifier }` checks the app's PKCE pair and answers a session token or a two-step challenge. Errors return to the app as `?error=CODE`. The README has a mobile section.
-- With `native.enabled`, a request carrying `x-jba-client: native` (or a bearer token) gets each new session token as `sessionToken` in the JSON body and no cookie: email sign-in, two-factor verify, password change, two-factor confirm and disable. Such a request skips the origin check: it neither reads nor sets a cookie. A browser never receives the token in a body.
-- `examples/nuxt-minimal`: a runnable Nuxt app with in-memory storage: sign-up with verification and reset, sign-in, the two-step page, GitHub sign-in and linking, and a server route that calls GitHub through the vault.
-- `native: { enabled: true }` in `createAuth` (off by default): a request carrying `Authorization: Bearer <session token>` is authenticated by that header alone, never by a cookie, and skips the origin check. The token is the ordinary opaque session token, so expiry and revocation work as for a cookie. `auth.api.getSession(headers)` and the Nuxt `getUserSession` read it too. First step of native app support.
-- A request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` while `ipHeader` is not configured logs `warn client_ip.proxy_header_ignored { header }` once. Behind a proxy the socket address is the proxy's, so every client shared one rate-limit bucket and one attacker could block sign-in for everybody, with nothing in the log. The header is still never trusted.
 - `createAuth`: one validated configuration (Zod), a Web-standard `handler(Request): Response`, `auth.api`, `auth.vault` and `auth.openapi()`.
 - OAuth 2.1 client written by hand: authorization code with PKCE S256 on every flow, `state` bound to the browser by a flow cookie, `nonce` and id_token verification with `jose`, the RFC 9207 `iss` check, exact redirect URIs. Sign-in and account linking (`intent=login|link`), several accounts per provider, at most one sign-in account per provider, auto-link only on a trusted email with a pre-account takeover guard.
 - Providers: Google, Microsoft, GitHub, Spotify, LinkedIn (sign-in) and generic OIDC from a discovery URL.
