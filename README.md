@@ -180,7 +180,22 @@ const response = await auth.handler(request, { ip: clientAddress })
 
 Pass the socket address as `ip`: without it every client shares one rate-limit bucket. Behind a proxy (the Nuxt module also passes the socket address, which is then the proxy's), set `ipHeader: { name: 'x-forwarded-for', trustedProxies: 1 }` in `createAuth`, with the number of proxies you run. Until you do, a request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` logs `client_ip.proxy_header_ignored` once: every client then shares the proxy's rate-limit bucket, and one attacker can block sign-in for everybody.
 
-## Providers
+## Mobile and desktop apps
+
+Off by default. Turn it on in `createAuth` and list where a provider sign-in may return to the app:
+
+```ts
+native: { enabled: true, redirects: ['com.example.app:/auth'] }, // or an https universal / app link
+```
+
+The app sends `x-jba-client: native` on every call, and `Authorization: Bearer <token>` once it has one; it needs no cookie and no `Origin`. Every answer that starts or renews a session carries the token as `sessionToken` in the JSON body: keep it in the Keychain or Keystore and replace it each time.
+
+- **Email and password:** `POST /sign-in/email` answers `{ user, sessionToken }`, or `{ twoFactorRequired, challenge }` for `POST /two-factor/verify`, which answers the token.
+- **Provider sign-in:** the app makes its own PKCE pair, opens `/oauth/<provider>/start?redirect=com.example.app:/auth&codeChallenge=<S256 of the verifier>` in the system browser (ASWebAuthenticationSession, Custom Tabs), and receives `com.example.app:/auth?code=…` (or `?error=CODE`). It then calls `POST /oauth/exchange { code, codeVerifier }` within a minute, which answers the token or a two-step challenge. Another app registered for the same scheme may see the redirect but cannot use it without the verifier.
+- Your own API routes read the bearer token through `getUserSession` / `auth.api.getSession` as they read the cookie.
+
+Linking another account from an app (for the vault) is not supported yet: link from the web.
+
 
 Register each provider's redirect URI as `${baseUrl}${basePath}/oauth/<provider>/callback`. Per-provider facts (scopes, email trust, refresh behaviour, quirks such as Spotify's `127.0.0.1` loopback rule or Microsoft's `xms_edov` claim): [providers](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md#oauth).
 

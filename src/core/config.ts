@@ -14,6 +14,22 @@ const origin = z.string().refine(
   { message: 'must be an origin such as https://example.com (no path, no trailing slash)' },
 )
 
+// Where a native sign-in returns: an app's own scheme, an https app link, or a loopback address
+// (desktop apps, RFC 8252). Never a scheme a browser would run, and no query or fragment.
+const UNSAFE_SCHEMES = new Set(['javascript:', 'data:', 'vbscript:', 'file:', 'blob:', 'about:'])
+const appRedirect = z.string().refine(
+  (value) => {
+    if (!URL.canParse(value)) return false
+    const url = new URL(value)
+    if (UNSAFE_SCHEMES.has(url.protocol) || url.search || url.hash || value.includes('#')) {
+      return false
+    }
+    if (url.protocol === 'http:') return ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
+    return true
+  },
+  { message: 'must be an app scheme, an https link or a loopback http address, with no query' },
+)
+
 const optionsSchema = z
   .object({
     baseUrl: origin,
@@ -100,7 +116,11 @@ const optionsSchema = z
      * cookie, and skips the origin check: browsers never attach that header on their own.
      */
     native: z
-      .object({ enabled: z.boolean().default(false) })
+      .object({
+        enabled: z.boolean().default(false),
+        /** Exact addresses a provider sign-in may hand its result back to (the app's redirect). */
+        redirects: z.array(appRedirect).default([]),
+      })
       .strict()
       .prefault({}),
     emailPassword: z
@@ -142,7 +162,7 @@ export interface ResolvedConfig {
   }
   emailPassword: z.output<typeof optionsSchema>['emailPassword']
   twoFactor: { issuer: string; applyToOAuthSignIn: boolean }
-  native: { enabled: boolean }
+  native: { enabled: boolean; redirects: string[] }
 }
 
 /** Validates user options and applies defaults. Throws ConfigError; never echoes secret values. */

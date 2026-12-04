@@ -125,8 +125,10 @@ export interface AuthOptions {
   /**
    * Native (mobile, desktop) apps. Off by default. `enabled`: accept the session token as
    * `Authorization: Bearer`; such a request never uses a cookie and skips the origin check.
+   * `redirects`: the exact addresses (`com.example.app:/auth`, an https app link) a provider
+   * sign-in started by the app may return to.
    */
-  native?: { enabled?: boolean }
+  native?: { enabled?: boolean; redirects?: string[] }
   storage: Storage
   kv: Kv
   /** OAuth providers, from the factories in `justbetterauth/providers`. Ids must be unique. */
