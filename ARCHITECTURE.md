@@ -34,7 +34,7 @@ The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `
 
 **Linking** (`intent=link`) adds an account to the signed-in user: several per provider, at most one per provider used to sign in. It needs a session, not a recent sign-in; making the account a way to sign in does.
 
-**Native apps** (`native.enabled`): a start with `redirect` (exactly one of `native.redirects`) and the app's own S256 `codeChallenge` runs the same browser-bound flow in the system browser, for sign-in only. Instead of a session cookie, the callback stores a single-use code for one minute and redirects to `redirect?code=…` (errors to `redirect?error=CODE`). `POST /oauth/exchange { code, codeVerifier }` spends the code on the first try, checks the verifier against the challenge, then answers a session token, or a two-step challenge when the user has one.
+**Native apps** (`native.enabled`): a start with `redirect` (exactly one of `native.redirects`) and the app's own S256 `codeChallenge` runs the same browser-bound flow in the system browser, for sign-in only. Instead of a session cookie, the callback stores a single-use code for one minute and redirects to `redirect?code=…` (errors to `redirect?error=CODE`). `POST /oauth/exchange { code, codeVerifier }` spends the code on the first try, checks the verifier against the challenge, then answers a session token, or a two-step challenge when the user has one. To link, the app first asks `POST /oauth/:provider/native-link` (bearer session) for a two-minute single-use start URL naming the user, since the system browser has no session. The callback then links nothing: it seals the provider's identity and tokens with the vault key (AAD bound to the user) and hands back a code. The exchange needs the verifier and the same user's bearer token, stores the account and renews the session. A leaked start URL therefore cannot attach someone else's provider account.
 
 **Takeover guard:** when a vouched-for sign-in matches a user whose email was never verified (someone may have registered the address first), that user's password, sessions, links, other accounts, two-step secrets and profile are wiped before the real owner takes it over.
 
@@ -117,7 +117,8 @@ Short-lived keys live in the `Kv` (Redis prefixes them with `jba:`):
 | --- | --- | --- |
 | `flow:{state}` | OAuth flow: PKCE verifier, nonce, intent, return path | 10 min, read once |
 | `mfa:{challenge}`, `mfa-attempts:{challenge}` | pending two-step sign-in and its attempt count | 5 min |
-| `native-code:{code}` | a native app's finished provider sign-in: user, provider, PKCE challenge | 1 min, read once |
+| `native-code:{code}` | a native app's finished sign-in or link (a link's tokens sealed): user, provider, PKCE challenge | 1 min, read once |
+| `native-link:{ticket}` | a native link's start: user, provider, redirect, PKCE challenge | 2 min, read once |
 | `lock:refresh:{account}` | single-flight token refresh | 30 s |
 | `jwks:{uri}` | provider signing keys | 1 h |
 | `rl:*`, `mfa-failures:*` | rate limits | per window |
@@ -134,7 +135,7 @@ Mounted under the app's base path (`/api/auth` by default in the Nuxt module). J
 | `POST /email/send-verification`, `POST /email/verify`                          | email confirmation                                                        |
 | `POST /password/forgot`, `/password/reset`, `/password/change`                 | password recovery and change                                              |
 | `GET /oauth/:provider/start`, `GET /oauth/:provider/callback`                  | OAuth sign-in (`intent=login`) and linking (`intent=link`)                |
-| `POST /oauth/exchange`                                                         | native apps only: a provider sign-in's code and verifier for a token      |
+| `POST /oauth/exchange`, `POST /oauth/:provider/native-link`                    | native apps only: finish a sign-in or link; start a link                  |
 | `GET /accounts`, `PATCH /accounts/:id`, `DELETE /accounts/:id`                 | linked accounts: rename, use to sign in, unlink                           |
 | `GET /sessions`, `DELETE /sessions/:id`, `POST /sessions/revoke-others`        | sessions                                                                  |
 | `POST /two-factor/enable`, `/confirm`, `/verify`, `/disable`, `/backup-codes`  | two-step sign-in                                                          |

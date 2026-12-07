@@ -7,7 +7,7 @@ import { confirmTwoFactor, enableTwoFactor } from './two-factor-enroll'
 import { disableTwoFactor, regenerateBackupCodes } from './two-factor-manage'
 import { verifyTwoFactor } from './two-factor-verify'
 import { oauthCallback, oauthStart } from './oauth'
-import { oauthExchange } from './native'
+import { nativeLinkStart, oauthExchange } from './native'
 import { getSession, signOut } from './session'
 import { listSessions, revokeOtherSessions, revokeSession } from './sessions'
 import { signIn } from './sign-in'
@@ -23,7 +23,7 @@ export function builtInRoutes(config: ResolvedConfig): AuthRoute[] {
     revokeOtherSessions,
   ]
   routes.push(oauthStart, oauthCallback, getAccounts, patchAccount, deleteAccount)
-  if (config.native.enabled) routes.push(oauthExchange)
+  if (config.native.enabled) routes.push(oauthExchange, nativeLinkStart)
   routes.push(
     enableTwoFactor,
     confirmTwoFactor,

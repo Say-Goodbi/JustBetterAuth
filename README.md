@@ -183,7 +183,7 @@ The app sends `x-jba-client: native` on every call, and `Authorization: Bearer <
 - **Provider sign-in:** the app makes its own PKCE pair, opens `/oauth/<provider>/start?redirect=com.example.app:/auth&codeChallenge=<S256 of the verifier>` in the system browser (ASWebAuthenticationSession, Custom Tabs), and receives `com.example.app:/auth?code=…` (or `?error=CODE`). It then calls `POST /oauth/exchange { code, codeVerifier }` within a minute, which answers the token or a two-step challenge. Another app registered for the same scheme may see the redirect but cannot use it without the verifier.
 - Your own API routes read the bearer token through `getUserSession` / `auth.api.getSession` as they read the cookie.
 
-Linking another account from an app (for the vault) is not supported yet: link from the web.
+- **Linking an account** (for the vault): with its bearer token, the app calls `POST /oauth/<provider>/native-link { redirect, codeChallenge, scopes? }` and opens the `url` it answers in the system browser. It gets back `com.example.app:/auth?code=…` and calls `POST /oauth/exchange { code, codeVerifier }` **with its bearer token**, which links the account and answers `{ account, sessionToken }`. Nothing is linked before that exchange, so a start URL that leaks links nothing.
 
 
 Register each provider's redirect URI as `${baseUrl}${basePath}/oauth/<provider>/callback`. Per-provider facts (scopes, email trust, refresh behaviour, quirks such as Spotify's `127.0.0.1` loopback rule or Microsoft's `xms_edov` claim): [providers](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md#oauth).
