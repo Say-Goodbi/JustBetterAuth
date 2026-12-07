@@ -15,7 +15,7 @@ JustBetterAuth handles sign-up and sign-in (email and password, OAuth 2.1, TOTP 
 | `justbetterauth/nuxt`             | Nuxt module: the handler at `/api/auth/**`, `useAuth()`, `getUserSession`, route middleware              |
 | `justbetterauth/testing`          | a mock OAuth provider and the storage conformance suite                                                  |
 
-The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `jose` and `zod`; everything else (AES-GCM, hashing, TOTP, PKCE) is Web Crypto. OAuth is implemented by hand: no auth framework or flow library. Secure defaults have no switch to turn them off.
+The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `jose` and `zod`; everything else (AES-GCM, hashing, TOTP, PKCE) is Web Crypto. OAuth is implemented by hand: no auth framework or flow library. Secure defaults have no switch to turn them off; the one exception is a rate-limit rule (`rateLimits`), for apps behind a gateway that limits for them.
 
 ## OAuth
 
@@ -52,6 +52,7 @@ The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `
 `auth.vault.getAccessToken({ userId, provider, accountId? })` and `withAccessToken(…)` give a fetcher a valid token, from any process, with no session needed.
 
 - **Encryption:** AES-256-GCM, fresh 96-bit IV, versioned keys from the environment (`VAULT_KEYS`), additional data `${rowId}:${column}` so a ciphertext moved to another row or column does not open. `reencryptAll()` migrates to a new key. `seal` and `open` serve the app's own secrets (the users' API keys).
+- **Your own sealer:** `vault: { sealer }` replaces `keys` with the app's own encryption, typically a KMS (AWS KMS, Google Cloud KMS, HashiCorp Vault) so the key never sits in the app's environment. The library hands it `rowId` and `column` and stores what it answers with its `keyVersion` (1 to 32767). The sealer must use `${rowId}:${column}` as AEAD additional data, or a database writer can move a ciphertext to another row. There is no algorithm switch: the choice is where the key lives, not how values are encrypted. A KMS call per `open` is slow and billed: use envelope encryption (the KMS decrypts a data key once, values are sealed locally with it).
 - **Refresh:** single-flight per account: one in-process promise plus a distributed lock in the `Kv`, and the row read again under the lock. Ten concurrent reads of an expired token make one refresh request. A rotated refresh token is stored before the lock is released; a refused one marks the account `needs_reauth`, only if nobody refreshed it meanwhile.
 - **Selection and scopes:** an account is chosen explicitly when a user has several; a token missing a widget's scope is `SCOPE_MISSING` before any provider call.
 - Unlinking or deleting a user revokes the grant at the provider (best effort). Tokens are never returned by the API, put in hooks, errors or logs.
