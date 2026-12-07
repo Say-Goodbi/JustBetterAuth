@@ -6,6 +6,7 @@ import { createRateLimiter } from '../core/rate-limit'
 import { checkBreachedPassword } from '../password/breached'
 import { createArgon2Hasher, createPasswordVerifier, type PasswordHasher } from '../password/hasher'
 import { createJwksSource } from '../oauth/jwks'
+import { withTimeout } from '../oauth/http'
 import { assertValidProvider } from '../oauth/provider'
 import { createSessionManager } from '../session/manager'
 import type { OAuthProvider } from '../oauth/provider'
@@ -68,7 +69,10 @@ export function buildDeps(options: AuthOptions): Deps {
     if (providers.has(provider.id)) throw new ConfigError(`duplicate provider id "${provider.id}"`)
     providers.set(provider.id, provider)
   }
-  const http: typeof fetch = fetchImpl ?? ((input, init) => fetch(input, init))
+  const http = withTimeout(
+    (input, init) => (fetchImpl ?? fetch)(input, init),
+    config.http.timeoutMs,
+  )
 
   const now = clock ?? systemClock
   const logger = createLogger(sink ?? (isTest() ? undefined : consoleSink))

@@ -18,10 +18,6 @@ import { startSession, storeLinkedAccount } from './oauth'
 export const OAUTH_EXCHANGE_RULE = { name: 'oauth-exchange:ip', limit: 30, windowSeconds: 60 }
 export const NATIVE_LINK_RULE = { name: 'native-link:user', limit: 20, windowSeconds: 3600 }
 
-/** A finished provider sign-in or link waiting for its app: one minute, one use. */
-const HANDOFF_TTL_MS = 60_000
-/** A link start URL, from the app to its system browser: two minutes, one use. */
-const TICKET_TTL_MS = 120_000
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/
 const handoffKey = (code: string) => `native-code:${code}`
 const ticketKey = (ticket: string) => `native-link:${ticket}`
@@ -57,7 +53,7 @@ const sealRow = (userId: string) => ({ rowId: userId, column: 'native-link' })
 
 async function storeHandoff(deps: Deps, handoff: z.infer<typeof handoffSchema>): Promise<string> {
   const code = randomToken(32)
-  await deps.kv.set(handoffKey(code), JSON.stringify(handoff), HANDOFF_TTL_MS)
+  await deps.kv.set(handoffKey(code), JSON.stringify(handoff), deps.config.native.codeTtlSeconds * 1000)
   return code
 }
 
@@ -145,7 +141,7 @@ export const nativeLinkStart: AuthRoute = {
       ...(input.scopes ? { scopes: input.scopes } : {}),
       selectAccount: input.selectAccount ?? false,
     }
-    await deps.kv.set(ticketKey(ticket), JSON.stringify(record), TICKET_TTL_MS)
+    await deps.kv.set(ticketKey(ticket), JSON.stringify(record), deps.config.native.linkTicketTtlSeconds * 1000)
     const url = new URL(
       `${deps.config.basePath}/oauth/${encodeURIComponent(provider.id)}/start`,
       deps.config.baseUrl,
@@ -195,6 +191,7 @@ export const oauthExchange: AuthRoute = {
         deps.kv,
         { userId: user.id, method: `oauth:${handoff.provider}` },
         deps.clock(),
+        deps.config.twoFactor.challengeTtlSeconds * 1000,
       )
       return jsonResponse(200, { twoFactorRequired: true, challenge: mfa })
     }

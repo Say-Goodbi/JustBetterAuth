@@ -26,10 +26,11 @@ export async function createChallenge(
   kv: Kv,
   challenge: Omit<MfaChallenge, 'createdAt'>,
   now: Date,
+  ttlMs = MFA_CHALLENGE_TTL_MS,
 ): Promise<string> {
   const id = randomToken(32)
   const record: MfaChallenge = { ...challenge, createdAt: now.getTime() }
-  await kv.set(key(id), JSON.stringify(record), MFA_CHALLENGE_TTL_MS)
+  await kv.set(key(id), JSON.stringify(record), ttlMs)
   return id
 }
 
@@ -51,8 +52,12 @@ export async function readChallenge(kv: Kv, id: string): Promise<MfaChallenge | 
  * sent all at once cannot each see "attempts left" and exceed the cap. Null when every attempt is
  * used (the challenge is then destroyed); `last` tells the caller to destroy it on a wrong answer.
  */
-export async function claimAttempt(kv: Kv, id: string): Promise<{ last: boolean } | null> {
-  const attempt = await kv.incr(attemptsKey(id), MFA_CHALLENGE_TTL_MS)
+export async function claimAttempt(
+  kv: Kv,
+  id: string,
+  ttlMs = MFA_CHALLENGE_TTL_MS,
+): Promise<{ last: boolean } | null> {
+  const attempt = await kv.incr(attemptsKey(id), ttlMs)
   if (attempt > MFA_MAX_ATTEMPTS) {
     await destroyChallenge(kv, id)
     return null

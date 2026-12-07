@@ -75,7 +75,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const lockKey = (accountId: string) => `lock:refresh:${accountId}`
 
 export function createVault(deps: Deps, timing: Partial<VaultTiming> = {}): Vault {
-  const { skewMs, lockTtlMs, pollMs, waitMs } = { ...DEFAULT_TIMING, ...timing }
+  const { skewMs, lockTtlMs, pollMs, waitMs } = { ...DEFAULT_TIMING, ...deps.config.vault, ...timing }
   const { sealer } = deps.config
   /** One refresh per account per process, however many callers ask at once. */
   const inflight = new Map<string, Promise<Account>>()

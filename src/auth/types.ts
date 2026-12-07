@@ -121,14 +121,30 @@ export interface AuthOptions {
   ipHeader?: IpHeaderConfig
   acknowledgeSingleInstance?: boolean
   pages?: { verifyEmail?: string; resetPassword?: string; error?: string; twoFactor?: string }
-  twoFactor?: { issuer?: string; applyToOAuthSignIn?: boolean }
+  twoFactor?: {
+    issuer?: string
+    applyToOAuthSignIn?: boolean
+    /** Time to answer the second step, 60 to 1800. Default 300. */
+    challengeTtlSeconds?: number
+  }
   /**
    * Native (mobile, desktop) apps. Off by default. `enabled`: accept the session token as
    * `Authorization: Bearer`; such a request never uses a cookie and skips the origin check.
    * `redirects`: the exact addresses (`com.example.app:/auth`, an https app link) a provider
    * sign-in started by the app may return to.
    */
-  native?: { enabled?: boolean; redirects?: string[] }
+  native?: {
+    enabled?: boolean
+    redirects?: string[]
+    /** Life of the one-time hand-off code, 10 to 300. Default 60. */
+    codeTtlSeconds?: number
+    /** Life of a link start URL, 30 to 600. Default 120. */
+    linkTicketTtlSeconds?: number
+  }
+  /** Calls to providers. `timeoutMs`: 1000 to 60000, default 10000. */
+  http?: { timeoutMs?: number }
+  /** `flowTtlSeconds`: time to finish a provider sign-in or link, 60 to 3600. Default 600. */
+  oauth?: { flowTtlSeconds?: number }
   /**
    * Changes to the built-in rate limits, keyed by rule name: `{ limit, windowSeconds }` (either may
    * be left out) or `false` to turn a rule off. Unknown names are refused at startup.
@@ -142,7 +158,14 @@ export interface AuthOptions {
   providers?: OAuthProvider[]
   /** Used for the breached-password check. Default: global `fetch`. */
   fetch?: typeof fetch
-  vault: { keys: Record<string, string>; activeKeyVersion: number }
+  vault: {
+    keys: Record<string, string>
+    activeKeyVersion: number
+    /** Life of a token-refresh lock whose holder died, 5000 to 300000. Default 30000; above `http.timeoutMs`. */
+    lockTtlMs?: number
+    /** How long to wait for another process's refresh. Default 35000; above `lockTtlMs`. */
+    waitMs?: number
+  }
   emailPassword?: EmailPasswordOptions
   session?: {
     /** Sign-out after this long without a request (sliding). Default 7 days. */

@@ -43,11 +43,12 @@ export async function createFlow(
   kv: Kv,
   flow: NewFlow,
   now: Date,
+  ttlMs = FLOW_TTL_MS,
 ): Promise<{ state: string; bindingToken: string }> {
   const state = randomToken(32)
   const bindingToken = randomToken(32)
   const record: Flow = { ...flow, binding: await bindingOf(bindingToken), createdAt: now.getTime() }
-  await kv.set(key(state), JSON.stringify(record), FLOW_TTL_MS)
+  await kv.set(key(state), JSON.stringify(record), ttlMs)
   return { state, bindingToken }
 }
 

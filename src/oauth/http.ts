@@ -3,6 +3,16 @@ import type { Http } from './provider'
 
 export const DEFAULT_TIMEOUT_MS = 10_000
 const DEFAULT_MAX_BYTES = 1024 * 1024
+// The timeout configured for an auth instance's `fetch` (`http.timeoutMs`), so every provider call
+// made with it (token, JWKS, userinfo, revoke; built-in or custom provider) uses the same one.
+const timeouts = new WeakMap<Http, number>()
+
+/** A `fetch` that calls `http` and makes `request` use `timeoutMs` for it. */
+export function withTimeout(http: Http, timeoutMs: number): Http {
+  const wrapped: Http = (input, init) => http(input, init)
+  timeouts.set(wrapped, timeoutMs)
+  return wrapped
+}
 
 export interface HttpResult {
   status: number
@@ -29,7 +39,7 @@ export async function request(
     timer = setTimeout(() => {
       controller.abort()
       reject(new AuthError('PROVIDER_UNAVAILABLE'))
-    }, limits.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+    }, limits.timeoutMs ?? timeouts.get(http) ?? DEFAULT_TIMEOUT_MS)
   })
 
   const work = async (): Promise<HttpResult> => {
