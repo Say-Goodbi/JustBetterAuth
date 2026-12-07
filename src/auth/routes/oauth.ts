@@ -41,7 +41,6 @@ export const OAUTH_START_RULE = { name: 'oauth-start:ip', limit: 30, windowSecon
 export const OAUTH_CALLBACK_RULE = { name: 'oauth-callback:ip', limit: 30, windowSeconds: 60 }
 
 const FLOW_COOKIE = 'jba_flow'
-const FLOW_COOKIE_MAX_AGE_SECONDS = 600
 
 const flowCookieName = (deps: Deps) =>
   deps.config.secureCookies ? `__Host-${FLOW_COOKIE}` : FLOW_COOKIE
@@ -54,7 +53,7 @@ function flowCookie(deps: Deps, tokens: string[]): string {
     : serializeSessionCookie(
         flowCookieName(deps),
         tokens.join('.'),
-        FLOW_COOKIE_MAX_AGE_SECONDS,
+        deps.config.oauth.flowTtlSeconds,
         flags,
       )
 }
@@ -175,6 +174,7 @@ export const oauthStart: AuthRoute = {
         ...(native ? { native } : {}),
       },
       deps.clock(),
+      deps.config.oauth.flowTtlSeconds * 1000,
     )
 
     const url = buildAuthorizationUrl({
@@ -443,6 +443,7 @@ async function signInWithAccount(
       deps.kv,
       { userId: user.id, method: `oauth:${provider.id}`, returnTo: flow.returnTo },
       deps.clock(),
+      deps.config.twoFactor.challengeTtlSeconds * 1000,
     )
     const page = new URL(deps.config.pages.twoFactor, deps.config.baseUrl)
     page.searchParams.set('challenge', challenge)

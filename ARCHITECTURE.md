@@ -22,7 +22,7 @@ The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `
 - Authorization Code with **PKCE S256 on every flow**, always as a confidential client. Never an authorization server.
 - `state` is single-use (read and deleted from the `Kv`) and bound to the browser: the flow cookie holds a second secret whose hash is in the flow record, so a callback opened in another browser fails (login CSRF).
 - `nonce` and id_token verification (`jose`, provider key sets cached and refetched at most once a minute), the RFC 9207 `iss` check, exact redirect URIs (`${APP_BASE_URL}/api/auth/oauth/<provider>/callback`), a same-site `returnTo` only.
-- Outbound provider calls never follow redirects, time out after 10 s and read at most 1 MiB. A provider's error reaches the user as a code, never its description.
+- Outbound provider calls never follow redirects, time out after 10 s (`http.timeoutMs`, 1 to 60 s) and read at most 1 MiB. A provider's error reaches the user as a code, never its description.
 
 **Sign-in decision**, first match wins:
 
@@ -117,11 +117,11 @@ Short-lived keys live in the `Kv` (Redis prefixes them with `jba:`):
 
 | Key | Contents | Lifetime |
 | --- | --- | --- |
-| `flow:{state}` | OAuth flow: PKCE verifier, nonce, intent, return path | 10 min, read once |
-| `mfa:{challenge}`, `mfa-attempts:{challenge}` | pending two-step sign-in and its attempt count | 5 min |
-| `native-code:{code}` | a native app's finished sign-in or link (a link's tokens sealed): user, provider, PKCE challenge | 1 min, read once |
-| `native-link:{ticket}` | a native link's start: user, provider, redirect, PKCE challenge | 2 min, read once |
-| `lock:refresh:{account}` | single-flight token refresh | 30 s |
+| `flow:{state}` | OAuth flow: PKCE verifier, nonce, intent, return path | 10 min (`oauth.flowTtlSeconds`), read once |
+| `mfa:{challenge}`, `mfa-attempts:{challenge}` | pending two-step sign-in and its attempt count | 5 min (`twoFactor.challengeTtlSeconds`) |
+| `native-code:{code}` | a native app's finished sign-in or link (a link's tokens sealed): user, provider, PKCE challenge | 1 min (`native.codeTtlSeconds`), read once |
+| `native-link:{ticket}` | a native link's start: user, provider, redirect, PKCE challenge | 2 min (`native.linkTicketTtlSeconds`), read once |
+| `lock:refresh:{account}` | single-flight token refresh | 30 s (`vault.lockTtlMs`; must exceed `http.timeoutMs`, and `vault.waitMs` must exceed it) |
 | `jwks:{uri}` | provider signing keys | 1 h |
 | `rl:*`, `mfa-failures:*` | rate limits | per window |
 

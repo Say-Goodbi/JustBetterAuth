@@ -57,7 +57,7 @@ export const verifyTwoFactor: AuthRoute = {
       throw new AuthError('RATE_LIMITED', undefined, { retryAfterSeconds: 3600 })
     }
 
-    const attempt = await claimAttempt(deps.kv, input.challenge)
+    const attempt = await claimAttempt(deps.kv, input.challenge, deps.config.twoFactor.challengeTtlSeconds * 1000)
     if (!attempt) throw dead()
     const factor = await checkSecondFactor(deps, challenge.userId, input)
     if (!factor) {

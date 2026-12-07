@@ -7,6 +7,7 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 ### Added
 
 - `rateLimits` option: change the `limit` and `windowSeconds` of any built-in rate-limit rule by name (`sign-in:ip`, `forgot:address`...), or turn one off with `false`. Unknown names and out-of-range numbers are refused at startup. The rule names are exported as `RATE_RULE_NAMES`. Defaults are unchanged.
+- Timing options, each with bounds checked at startup and the old value as default: `http.timeoutMs` (provider calls, 10 s), `vault.lockTtlMs` and `vault.waitMs` (token refresh lock, 30 s and 35 s; the lock must outlast the timeout and the wait must outlast the lock), `oauth.flowTtlSeconds` (provider sign-in or link, 10 min), `twoFactor.challengeTtlSeconds` (second step, 5 min), `native.codeTtlSeconds` and `native.linkTicketTtlSeconds` (1 and 2 min).
 
 ## 0.2.0 - 2026-12-07
 

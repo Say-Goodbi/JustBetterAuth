@@ -86,7 +86,11 @@ describe('two-factor configuration', () => {
 
   it('defaults: the issuer is the host, provider sign-ins ask for MFA, the challenge page is /two-factor', () => {
     const config = resolveConfig(base)
-    expect(config.twoFactor).toEqual({ issuer: 'app.example.com:8443', applyToOAuthSignIn: true })
+    expect(config.twoFactor).toEqual({
+      issuer: 'app.example.com:8443',
+      applyToOAuthSignIn: true,
+      challengeTtlSeconds: 300,
+    })
     expect(config.pages.twoFactor).toBe('/two-factor')
   })
 
@@ -94,7 +98,7 @@ describe('two-factor configuration', () => {
     expect(
       resolveConfig({ ...base, twoFactor: { issuer: 'Dashboard', applyToOAuthSignIn: false } })
         .twoFactor,
-    ).toEqual({ issuer: 'Dashboard', applyToOAuthSignIn: false })
+    ).toEqual({ issuer: 'Dashboard', applyToOAuthSignIn: false, challengeTtlSeconds: 300 })
     for (const twoFactor of [
       { issuer: '' },
       { issuer: 'x'.repeat(101) },

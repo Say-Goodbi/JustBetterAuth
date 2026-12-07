@@ -75,6 +75,7 @@ export const signIn: AuthRoute = {
         deps.kv,
         { userId: user.id, method: 'password' },
         deps.clock(),
+        deps.config.twoFactor.challengeTtlSeconds * 1000,
       )
       return jsonResponse(200, { twoFactorRequired: true, challenge })
     }

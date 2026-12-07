@@ -75,7 +75,23 @@ const optionsSchema = z
     vault: z.object({
       keys: z.record(z.string(), z.string()),
       activeKeyVersion: z.number().int(),
+      /** How long a token-refresh lock lives if its holder dies. Must exceed `http.timeoutMs`. */
+      lockTtlMs: z.number().int().min(5_000).max(300_000).default(30_000),
+      /** How long a caller waits for another process's refresh. Must exceed `lockTtlMs`. */
+      waitMs: z.number().int().min(5_000).max(600_000).default(35_000),
     }),
+    /** Calls to providers (token, JWKS, userinfo, revoke). */
+    http: z
+      .object({ timeoutMs: z.number().int().min(1_000).max(60_000).default(10_000) })
+      .strict()
+      .prefault({}),
+    oauth: z
+      .object({
+        /** Time a user has to finish a provider sign-in or link (flow and its cookie). */
+        flowTtlSeconds: z.number().int().min(60).max(3600).default(600),
+      })
+      .strict()
+      .prefault({}),
     session: z
       .object({
         idleTtlSeconds: z
@@ -108,6 +124,8 @@ const optionsSchema = z
          * two-step on gets it on every sign-in. `false` leaves multi-factor to the provider.
          */
         applyToOAuthSignIn: z.boolean().default(true),
+        /** Time a user has to answer the second step after the first. */
+        challengeTtlSeconds: z.number().int().min(60).max(1800).default(300),
       })
       .strict()
       .prefault({}),
@@ -121,6 +139,10 @@ const optionsSchema = z
         enabled: z.boolean().default(false),
         /** Exact addresses a provider sign-in may hand its result back to (the app's redirect). */
         redirects: z.array(appRedirect).default([]),
+        /** Life of the one-time code a finished provider sign-in hands to the app. */
+        codeTtlSeconds: z.number().int().min(10).max(300).default(60),
+        /** Life of the start URL that an app opens to link an account. */
+        linkTicketTtlSeconds: z.number().int().min(30).max(600).default(120),
       })
       .strict()
       .prefault({}),
@@ -181,8 +203,16 @@ export interface ResolvedConfig {
     cookieName: string
   }
   emailPassword: z.output<typeof optionsSchema>['emailPassword']
-  twoFactor: { issuer: string; applyToOAuthSignIn: boolean }
-  native: { enabled: boolean; redirects: string[] }
+  twoFactor: { issuer: string; applyToOAuthSignIn: boolean; challengeTtlSeconds: number }
+  native: {
+    enabled: boolean
+    redirects: string[]
+    codeTtlSeconds: number
+    linkTicketTtlSeconds: number
+  }
+  vault: { lockTtlMs: number; waitMs: number }
+  http: { timeoutMs: number }
+  oauth: { flowTtlSeconds: number }
   rateLimits: RateOverrides
 }
 
@@ -204,6 +234,13 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     throw new ConfigError('emailPassword.maxPasswordLength must be at least minPasswordLength')
   }
 
+  if (options.vault.lockTtlMs <= options.http.timeoutMs) {
+    throw new ConfigError('vault.lockTtlMs must exceed http.timeoutMs (a refresh may take that long)')
+  }
+  if (options.vault.waitMs <= options.vault.lockTtlMs) {
+    throw new ConfigError('vault.waitMs must exceed vault.lockTtlMs')
+  }
+
   const secureCookies = options.baseUrl.startsWith('https://')
   const configuredName = options.session.cookieName
   if (configuredName.startsWith('__Host-') && !secureCookies) {
@@ -223,11 +260,15 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     acknowledgeSingleInstance: options.acknowledgeSingleInstance,
     pages: options.pages,
     sealer: createSealer(options.vault),
+    vault: { lockTtlMs: options.vault.lockTtlMs, waitMs: options.vault.waitMs },
+    http: options.http,
+    oauth: options.oauth,
     session: { ...options.session, cookieName },
     emailPassword: options.emailPassword,
     twoFactor: {
       issuer: options.twoFactor.issuer ?? new URL(options.baseUrl).host,
       applyToOAuthSignIn: options.twoFactor.applyToOAuthSignIn,
+      challengeTtlSeconds: options.twoFactor.challengeTtlSeconds,
     },
     native: options.native,
     rateLimits: options.rateLimits,
