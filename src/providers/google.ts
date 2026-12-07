@@ -1,6 +1,8 @@
 import { assertValidProvider, type Claims, type OAuthProvider } from '../oauth/provider'
 
 export interface GoogleOptions {
+  /** `false` leaves this provider out (its routes answer 404). Default true. */
+  enabled?: boolean
   clientId: string
   clientSecret: string
   /** Added to `openid email profile`. */
@@ -15,6 +17,7 @@ const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com'])
  */
 export function google(options: GoogleOptions): OAuthProvider {
   const provider: OAuthProvider = {
+    ...(options.enabled === false ? { enabled: false } : {}),
     id: 'google',
     label: 'Google',
     client: { id: options.clientId, secret: options.clientSecret },

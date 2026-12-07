@@ -3,21 +3,25 @@ import { serializeClearCookie, serializeSessionCookie } from '../session/cookie'
 import { isNativeRequest } from './session-state'
 import type { Deps, RouteContext } from './types'
 
+const sessionFlags = (deps: Deps) => ({
+  secure: deps.config.secureCookies,
+  sameSite: deps.config.session.sameSite === 'strict' ? ('Strict' as const) : ('Lax' as const),
+  domain: deps.config.session.cookieDomain,
+})
+
 /** Cookie lives until the absolute cap; the server enforces the (sliding) idle expiry. */
 export function sessionCookie(deps: Deps, token: string): [string, string] {
   const { cookieName, absoluteTtlSeconds } = deps.config.session
   return [
     'set-cookie',
-    serializeSessionCookie(cookieName, token, absoluteTtlSeconds, {
-      secure: deps.config.secureCookies,
-    }),
+    serializeSessionCookie(cookieName, token, absoluteTtlSeconds, sessionFlags(deps)),
   ]
 }
 
 export function clearSessionCookie(deps: Deps): [string, string] {
   return [
     'set-cookie',
-    serializeClearCookie(deps.config.session.cookieName, { secure: deps.config.secureCookies }),
+    serializeClearCookie(deps.config.session.cookieName, sessionFlags(deps)),
   ]
 }
 

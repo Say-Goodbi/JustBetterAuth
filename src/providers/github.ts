@@ -9,6 +9,8 @@ import {
 } from '../oauth/provider'
 
 export interface GithubOptions {
+  /** `false` leaves this provider out (its routes answer 404). Default true. */
+  enabled?: boolean
   clientId: string
   clientSecret: string
   /** Added to `read:user user:email`. */
@@ -45,6 +47,7 @@ const primaryVerified = (raw: GithubRaw) =>
  */
 export function github(options: GithubOptions): OAuthProvider {
   const provider: OAuthProvider = {
+    ...(options.enabled === false ? { enabled: false } : {}),
     id: 'github',
     label: 'GitHub',
     client: { id: options.clientId, secret: options.clientSecret },

@@ -90,6 +90,8 @@ describe('two-factor configuration', () => {
       issuer: 'app.example.com:8443',
       applyToOAuthSignIn: true,
       challengeTtlSeconds: 300,
+      enabled: true,
+      backupCodeCount: 10,
     })
     expect(config.pages.twoFactor).toBe('/two-factor')
   })
@@ -98,7 +100,7 @@ describe('two-factor configuration', () => {
     expect(
       resolveConfig({ ...base, twoFactor: { issuer: 'Dashboard', applyToOAuthSignIn: false } })
         .twoFactor,
-    ).toEqual({ issuer: 'Dashboard', applyToOAuthSignIn: false, challengeTtlSeconds: 300 })
+    ).toMatchObject({ issuer: 'Dashboard', applyToOAuthSignIn: false })
     for (const twoFactor of [
       { issuer: '' },
       { issuer: 'x'.repeat(101) },

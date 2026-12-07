@@ -59,6 +59,8 @@ The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `
 ## Sessions
 
 - 32 random bytes in an `HttpOnly`, `SameSite=Lax` cookie (`__Host-` and `Secure` on https); only its SHA-256 is stored. Sliding idle expiry under an absolute cap; listable and revocable.
+- `session.sameSite: 'strict'` withholds the cookie on every arrival from another site, including the redirect back from a provider: the first page after a provider sign-in then loads signed out until the next navigation. `session.cookieDomain` shares the cookie with subdomains; it must cover the host of `baseUrl`, and the prefix becomes `__Secure-` (a `__Host-` cookie cannot carry a Domain). Every subdomain then receives the session token: only share it with subdomains you trust as much as the app.
+- `session.maxPerUser` caps live sessions per user: a new sign-in ends the least recently used beyond the cap (`session.revoked` hook with `reason: 'session_limit'`). Two sign-ins at the same instant may leave one session over the cap until the next sign-in.
 - A new token on sign-in, completing two-step, password change or reset, linking, and turning two-step on or off. A reset or a password change ends every other session.
 - **Recent sign-in:** password change, two-step changes, choosing a sign-in account and unlinking need a session created in the last `session.freshSeconds` (default 10 minutes); otherwise `REAUTH_REQUIRED` and the app asks to confirm it is you.
 - **CSRF:** every non-GET request must carry an `Origin` equal to the app's (or `Sec-Fetch-Site: same-origin`). The app's own API applies the same rule.
@@ -67,6 +69,7 @@ The core takes a Web `Request` and returns a `Response`. Runtime dependencies: `
 ## Passwords and two-step
 
 - argon2id (at least OWASP's minimum, raised on sign-in when the parameters change), 10-128 characters, no composition rules, NFKC-normalized. Optional breached-password check (Have I Been Pwned, by hash prefix).
+- **Feature switches:** `signUp.enabled: false` (invite-only: no `/sign-up/email`, and a provider sign-in for an unknown address is `SIGN_IN_REFUSED`; `auth.api.createUser` still works), `twoFactor.enabled: false` (no new enrolment; enrolled users still verify and can turn it off), `accountLinking.enabled: false` (`intent=link` and native linking answer 404; a provider sign-in still joins a user whose address it vouches for), `enabled: false` on a provider. A switched-off route answers 404 and leaves the OpenAPI document.
 - Sign-up, forgot-password and resend always answer the same, and an unknown email still pays a full hash: no enumeration by answer or timing.
 - TOTP (RFC 6238, 6 digits, ±1 step, a step accepted once), secret sealed in the vault; ten single-use backup codes (about 79 bits each), shown once. Turning it off or making new codes needs the password, or a code for an account without one.
 

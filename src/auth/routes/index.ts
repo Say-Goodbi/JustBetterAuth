@@ -23,17 +23,14 @@ export function builtInRoutes(config: ResolvedConfig): AuthRoute[] {
     revokeOtherSessions,
   ]
   routes.push(oauthStart, oauthCallback, getAccounts, patchAccount, deleteAccount)
-  if (config.native.enabled) routes.push(oauthExchange, nativeLinkStart)
-  routes.push(
-    enableTwoFactor,
-    confirmTwoFactor,
-    verifyTwoFactor,
-    disableTwoFactor,
-    regenerateBackupCodes,
-  )
+  if (config.native.enabled) routes.push(oauthExchange)
+  if (config.native.enabled && config.accountLinking.enabled) routes.push(nativeLinkStart)
+  // Turning two-step off stops new enrolments only: enrolled users still verify and can turn it off.
+  if (config.twoFactor.enabled) routes.push(enableTwoFactor, confirmTwoFactor)
+  routes.push(verifyTwoFactor, disableTwoFactor, regenerateBackupCodes)
+  if (config.emailPassword.enabled && config.signUp.enabled) routes.push(signUp)
   if (config.emailPassword.enabled)
     routes.push(
-      signUp,
       signIn,
       sendVerification,
       verifyEmail,

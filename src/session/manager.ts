@@ -12,6 +12,10 @@ export interface SessionManagerOptions {
   freshSeconds: number
   /** Minimum time between writes of `lastSeenAt` / sliding expiry. Default 60. */
   touchIntervalSeconds?: number
+  /** Most live sessions per user: a new one ends the least recently used beyond it. */
+  maxPerUser?: number | undefined
+  /** Told about each session ended by `maxPerUser`. */
+  onEvicted?: (session: Session) => Promise<void>
 }
 
 export interface CreateSessionInput {
@@ -94,7 +98,22 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
   }
 
   return {
-    create: (input) => issue(storage, input),
+    async create(input) {
+      const issued = await issue(storage, input)
+      const max = options.maxPerUser
+      if (max === undefined) return issued
+      // ponytail: not atomic; two sign-ins at the same instant can leave one session over the cap
+      // until the next sign-in. A per-user lock fixes it if that ever matters.
+      const now = clock().getTime()
+      const live = (await storage.sessions.listByUser(input.userId))
+        .filter((s) => s.id !== issued.session.id && s.expiresAt.getTime() > now)
+        .sort((a, b) => b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
+      for (const session of live.slice(max - 1)) {
+        await storage.sessions.delete(session.id)
+        await options.onEvicted?.(session)
+      }
+      return issued
+    },
 
     async validate(token) {
       if (!token || token.length > MAX_TOKEN_LENGTH) return null
