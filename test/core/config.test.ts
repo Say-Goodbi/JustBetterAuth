@@ -19,7 +19,13 @@ describe('resolveConfig', () => {
       absoluteTtlSeconds: 2592000,
       freshSeconds: 600,
       cookieName: 'jba_session',
+      sameSite: 'lax',
+      cookieDomain: undefined,
+      maxPerUser: undefined,
     })
+    expect(config.signUp).toEqual({ enabled: true })
+    expect(config.accountLinking).toEqual({ enabled: true })
+    expect(config.twoFactor).toMatchObject({ enabled: true, backupCodeCount: 10 })
     expect(config.emailPassword).toMatchObject({
       enabled: true,
       requireEmailVerification: true,

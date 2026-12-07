@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { AuthError } from '../../core/errors'
 import { jsonResponse } from '../../core/http'
 import {
-  BACKUP_CODE_COUNT,
   generateBackupCodes,
   hashBackupCode,
 } from '../../twofactor/backup-codes'
@@ -70,7 +69,7 @@ export const regenerateBackupCodes: AuthRoute = {
     const input = parseBody(disableBody, context.request.body ? await context.readBody() : {})
     if (!user.twoFactorEnabled) throw notEnabled()
     await proveOwnership(deps, user, input)
-    const backupCodes = generateBackupCodes(BACKUP_CODE_COUNT)
+    const backupCodes = generateBackupCodes(deps.config.twoFactor.backupCodeCount)
     const hashes = await Promise.all(backupCodes.map((code) => hashBackupCode(user.id, code)))
     await deps.storage.backupCodes.replaceAll(user.id, hashes as Uint8Array[])
     return jsonResponse(200, { backupCodes })

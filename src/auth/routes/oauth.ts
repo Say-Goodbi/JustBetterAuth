@@ -146,6 +146,9 @@ export const oauthStart: AuthRoute = {
 
     // Linking needs a session, not a recent sign-in: a linked account only carries data, and making
     // it a way to sign in (`isLoginIdentity`) asks for a recent sign-in on its own.
+    if (query.intent === 'link' && !deps.config.accountLinking.enabled) {
+      throw new AuthError('NOT_FOUND')
+    }
     if (query.intent === 'link' && !ticket) {
       // The start is a browser navigation: send a refusal to the error page, not a JSON body.
       if (!state) {
@@ -464,7 +467,11 @@ async function loginWithNewAccount(
   }
   const email = normalizeEmail(identity.email)
   const existing = await deps.storage.users.byEmail(email)
-  if (!existing) return createUserWithAccount(deps, provider, identity, tokens, email)
+  if (!existing) {
+    // Invite-only: a provider signs in existing users only.
+    if (!deps.config.signUp.enabled) throw new AuthError('SIGN_IN_REFUSED')
+    return createUserWithAccount(deps, provider, identity, tokens, email)
+  }
   // Matching by email is only safe when the provider vouches for the address.
   if (!identity.emailVerified) throw new AuthError('EMAIL_EXISTS_UNTRUSTED')
   // A user who protects their account with a second factor is not linked behind their back: they

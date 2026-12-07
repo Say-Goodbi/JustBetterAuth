@@ -98,7 +98,8 @@ export interface AuthHooks {
   'session.revoked'?: (event: {
     userId: string
     sessionId: string
-    reason: 'sign_out' | 'sign_in' | 'revoked' | 'revoke_others'
+    /** `session_limit`: ended by `session.maxPerUser` when the user signed in elsewhere. */
+    reason: 'sign_out' | 'sign_in' | 'revoked' | 'revoke_others' | 'session_limit'
   }) => void | Promise<void>
 }
 
@@ -126,7 +127,15 @@ export interface AuthOptions {
     applyToOAuthSignIn?: boolean
     /** Time to answer the second step, 60 to 1800. Default 300. */
     challengeTtlSeconds?: number
+    /** `false`: no new enrolment; enrolled users keep verifying and can turn it off. Default true. */
+    enabled?: boolean
+    /** Backup codes per enrolment or regeneration, 5 to 20. Default 10. */
+    backupCodeCount?: number
   }
+  /** `enabled: false`: invite-only. No password sign-up, no new user from a provider sign-in. */
+  signUp?: { enabled?: boolean }
+  /** `enabled: false`: providers only sign in; `intent=link` and native linking answer 404. */
+  accountLinking?: { enabled?: boolean }
   /**
    * Native (mobile, desktop) apps. Off by default. `enabled`: accept the session token as
    * `Authorization: Bearer`; such a request never uses a cookie and skips the origin check.
@@ -174,8 +183,14 @@ export interface AuthOptions {
     absoluteTtlSeconds?: number
     /** How long after signing in a session counts as a recent sign-in. Default 600 (10 minutes). */
     freshSeconds?: number
-    /** `__Host-` is added on https. Default `jba_session`. */
+    /** `__Host-` is added on https (`__Secure-` with `cookieDomain`). Default `jba_session`. */
     cookieName?: string
+    /** Default `lax`. `strict` withholds the cookie on any arrival from another site. */
+    sameSite?: 'lax' | 'strict'
+    /** Share the session with subdomains: `example.com`. Must cover the host of `baseUrl`. */
+    cookieDomain?: string
+    /** Most live sessions per user; a new sign-in ends the least recently used. Default: no cap. */
+    maxPerUser?: number
   }
   /** Delivery is best effort: the library never waits for it on the response path. */
   sendEmail?: (message: EmailMessage) => Promise<void>

@@ -3,7 +3,17 @@ const TOKEN = /^[A-Za-z0-9_.-]+$/
 
 interface CookieFlags {
   secure: boolean
+  /** Default `Lax`. */
+  sameSite?: 'Lax' | 'Strict'
+  domain?: string | undefined
 }
+
+const attributes = (flags: CookieFlags) => [
+  'Path=/',
+  ...(flags.domain ? [`Domain=${flags.domain}`] : []),
+  'HttpOnly',
+  `SameSite=${flags.sameSite ?? 'Lax'}`,
+]
 
 export function serializeSessionCookie(
   name: string,
@@ -14,9 +24,7 @@ export function serializeSessionCookie(
   if (!TOKEN.test(token)) throw new TypeError('session token must be base64url')
   return [
     `${name}=${token}`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
+    ...attributes(flags),
     `Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`,
     ...(flags.secure ? ['Secure'] : []),
   ].join('; ')
@@ -25,9 +33,7 @@ export function serializeSessionCookie(
 export function serializeClearCookie(name: string, flags: CookieFlags): string {
   return [
     `${name}=`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
+    ...attributes(flags),
     'Max-Age=0',
     'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
     ...(flags.secure ? ['Secure'] : []),

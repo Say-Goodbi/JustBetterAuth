@@ -4,6 +4,8 @@ import { requestJson } from '../oauth/http'
 import { assertValidProvider, type Claims, type Http, type OAuthProvider } from '../oauth/provider'
 
 export interface OidcOptions {
+  /** `false` leaves this provider out (its routes answer 404). Default true. */
+  enabled?: boolean
   /** Lower-case letters, digits, `-` and `_`: becomes the route (`/oauth/<id>/start`). */
   id: string
   label: string
@@ -128,6 +130,7 @@ export async function oidc(options: OidcOptions): Promise<OAuthProvider> {
   const trust = options.emailTrust ?? ((claims: Claims) => claims.email_verified === true)
 
   const provider: OAuthProvider = {
+    ...(options.enabled === false ? { enabled: false } : {}),
     id: options.id,
     label: options.label,
     client: { id: options.clientId, secret: options.clientSecret },

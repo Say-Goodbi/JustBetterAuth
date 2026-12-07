@@ -113,6 +113,16 @@ const optionsSchema = z
           .string()
           .regex(/^[A-Za-z0-9_-]+$/)
           .default('jba_session'),
+        /** `strict` also withholds the cookie on links from other sites (including a provider's return). */
+        sameSite: z.enum(['lax', 'strict']).default('lax'),
+        /** Shares the session cookie with subdomains (`example.com` for app.example.com and api.example.com). */
+        cookieDomain: z
+          .string()
+          .regex(/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i, 'must be a host name such as example.com')
+          .transform((domain) => domain.toLowerCase())
+          .optional(),
+        /** Most live sessions a user may hold; signing in past it ends the least recently used. */
+        maxPerUser: z.number().int().min(1).max(1000).optional(),
       })
       .prefault({}),
     twoFactor: z
@@ -126,6 +136,13 @@ const optionsSchema = z
         applyToOAuthSignIn: z.boolean().default(true),
         /** Time a user has to answer the second step after the first. */
         challengeTtlSeconds: z.number().int().min(60).max(1800).default(300),
+        /**
+         * `false`: no new enrolment. Users already enrolled keep answering the second step and can
+         * still turn it off, so nobody is locked out.
+         */
+        enabled: z.boolean().default(true),
+        /** Backup codes handed out at enrolment and on regeneration. */
+        backupCodeCount: z.number().int().min(5).max(20).default(10),
       })
       .strict()
       .prefault({}),
@@ -150,6 +167,16 @@ const optionsSchema = z
      * Per-rule changes to the built-in rate limits, keyed by rule name (`sign-in:ip`...): new
      * `limit` and/or `windowSeconds`, or `false` to turn the rule off.
      */
+    /** `false`: invite-only. No password sign-up and no new user from a provider sign-in. */
+    signUp: z
+      .object({ enabled: z.boolean().default(true) })
+      .strict()
+      .prefault({}),
+    /** `false`: providers sign users in but cannot be linked to an account afterwards. */
+    accountLinking: z
+      .object({ enabled: z.boolean().default(true) })
+      .strict()
+      .prefault({}),
     rateLimits: z
       .partialRecord(
         z.enum(RATE_RULE_NAMES),
@@ -199,11 +226,22 @@ export interface ResolvedConfig {
     idleTtlSeconds: number
     absoluteTtlSeconds: number
     freshSeconds: number
-    /** Final cookie name: `__Host-` prefixed on https. */
+    /** Final cookie name: `__Host-` prefixed on https (`__Secure-` with a cookie domain). */
     cookieName: string
+    sameSite: 'lax' | 'strict'
+    cookieDomain: string | undefined
+    maxPerUser: number | undefined
   }
+  signUp: { enabled: boolean }
+  accountLinking: { enabled: boolean }
   emailPassword: z.output<typeof optionsSchema>['emailPassword']
-  twoFactor: { issuer: string; applyToOAuthSignIn: boolean; challengeTtlSeconds: number }
+  twoFactor: {
+    issuer: string
+    applyToOAuthSignIn: boolean
+    challengeTtlSeconds: number
+    enabled: boolean
+    backupCodeCount: number
+  }
   native: {
     enabled: boolean
     redirects: string[]
@@ -243,12 +281,25 @@ export function resolveConfig(input: unknown): ResolvedConfig {
 
   const secureCookies = options.baseUrl.startsWith('https://')
   const configuredName = options.session.cookieName
+  const { cookieDomain } = options.session
   if (configuredName.startsWith('__Host-') && !secureCookies) {
     throw new ConfigError('a __Host- cookie name requires an https baseUrl')
   }
+  if (cookieDomain !== undefined) {
+    // Browsers drop a cookie whose Domain does not cover the host that sets it.
+    const host = new URL(options.baseUrl).hostname
+    if (host !== cookieDomain && !host.endsWith(`.${cookieDomain}`)) {
+      throw new ConfigError('session.cookieDomain must be the host of baseUrl or a parent of it')
+    }
+    if (configuredName.startsWith('__Host-')) {
+      throw new ConfigError('a __Host- cookie cannot carry a Domain: drop the prefix')
+    }
+  }
+  // `__Host-` pins the cookie to this exact host; a shared cookie gets `__Secure-` instead.
+  const prefix = cookieDomain === undefined ? '__Host-' : '__Secure-'
   const cookieName =
-    secureCookies && !configuredName.startsWith('__Host-')
-      ? `__Host-${configuredName}`
+    secureCookies && !/^__(Host|Secure)-/.test(configuredName)
+      ? `${prefix}${configuredName}`
       : configuredName
 
   return {
@@ -263,13 +314,22 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     vault: { lockTtlMs: options.vault.lockTtlMs, waitMs: options.vault.waitMs },
     http: options.http,
     oauth: options.oauth,
-    session: { ...options.session, cookieName },
+    session: {
+      ...options.session,
+      cookieName,
+      cookieDomain,
+      maxPerUser: options.session.maxPerUser,
+    },
     emailPassword: options.emailPassword,
     twoFactor: {
       issuer: options.twoFactor.issuer ?? new URL(options.baseUrl).host,
       applyToOAuthSignIn: options.twoFactor.applyToOAuthSignIn,
       challengeTtlSeconds: options.twoFactor.challengeTtlSeconds,
+      enabled: options.twoFactor.enabled,
+      backupCodeCount: options.twoFactor.backupCodeCount,
     },
+    signUp: options.signUp,
+    accountLinking: options.accountLinking,
     native: options.native,
     rateLimits: options.rateLimits,
   }

@@ -35,6 +35,8 @@ export interface AuthorizationContext {
 
 export interface OAuthProvider {
   id: string
+  /** `false`: configured but switched off, as if it were not in `providers`. */
+  enabled?: boolean
   label: string
   client: { id: string; secret: string }
   authorization: {

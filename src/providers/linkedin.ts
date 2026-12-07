@@ -1,6 +1,8 @@
 import { assertValidProvider, type Claims, type OAuthProvider } from '../oauth/provider'
 
 export interface LinkedinOptions {
+  /** `false` leaves this provider out (its routes answer 404). Default true. */
+  enabled?: boolean
   clientId: string
   clientSecret: string
 }
@@ -12,6 +14,7 @@ export interface LinkedinOptions {
  */
 export function linkedin(options: LinkedinOptions): OAuthProvider {
   const provider: OAuthProvider = {
+    ...(options.enabled === false ? { enabled: false } : {}),
     id: 'linkedin',
     label: 'LinkedIn',
     client: { id: options.clientId, secret: options.clientSecret },

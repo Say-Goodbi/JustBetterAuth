@@ -2,6 +2,8 @@ import { AuthError, ConfigError } from '../core/errors'
 import { assertValidProvider, type Claims, type OAuthProvider } from '../oauth/provider'
 
 export interface MicrosoftOptions {
+  /** `false` leaves this provider out (its routes answer 404). Default true. */
+  enabled?: boolean
   clientId: string
   clientSecret: string
   /**
@@ -47,6 +49,7 @@ export function microsoft(options: MicrosoftOptions): OAuthProvider {
   const keysTenant = MULTI_TENANT.has(tenant) ? 'common' : tenant
 
   const provider: OAuthProvider = {
+    ...(options.enabled === false ? { enabled: false } : {}),
     id: 'microsoft',
     label: 'Microsoft',
     client: { id: options.clientId, secret: options.clientSecret },

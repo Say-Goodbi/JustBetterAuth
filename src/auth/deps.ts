@@ -64,7 +64,7 @@ export function buildDeps(options: AuthOptions): Deps {
   }
 
   const providers = new Map<string, OAuthProvider>()
-  for (const provider of providerList) {
+  for (const provider of providerList.filter((p) => p.enabled !== false)) {
     assertValidProvider(provider)
     if (providers.has(provider.id)) throw new ConfigError(`duplicate provider id "${provider.id}"`)
     providers.set(provider.id, provider)
@@ -95,6 +95,13 @@ export function buildDeps(options: AuthOptions): Deps {
       idleTtlSeconds: config.session.idleTtlSeconds,
       absoluteTtlSeconds: config.session.absoluteTtlSeconds,
       freshSeconds: config.session.freshSeconds,
+      maxPerUser: config.session.maxPerUser,
+      onEvicted: (session) =>
+        deps.runHook('session.revoked', {
+          userId: session.userId,
+          sessionId: session.id,
+          reason: 'session_limit',
+        }),
     }),
     limiter: createRateLimiter(kv, now, config.rateLimits),
     hasher,

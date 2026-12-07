@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { builtInRoutes } from '../../src/auth/routes'
-import { setup } from './helpers'
+import { resolveConfig } from '../../src/core/config'
+import { ORIGIN, setup } from './helpers'
+
+const base = {
+  baseUrl: ORIGIN,
+  vault: { keys: { 1: Buffer.alloc(32, 1).toString('base64') }, activeKeyVersion: 1 },
+}
 
 type Operation = {
   summary?: string
@@ -21,7 +27,7 @@ describe('auth.openapi()', () => {
     )
     const count = Object.values(paths).reduce((n, item) => n + Object.keys(item).length, 0)
     expect(count).toBe(
-      builtInRoutes({ emailPassword: { enabled: true }, native: { enabled: false } } as never).length,
+      builtInRoutes(resolveConfig(base)).length,
     )
   })
 
@@ -42,8 +48,7 @@ describe('auth.openapi()', () => {
   })
 
   it('every route that reads a body declares its schema, and every route has a summary', () => {
-    const all = { emailPassword: { enabled: true }, native: { enabled: true } }
-    for (const route of builtInRoutes(all as never)) {
+    for (const route of builtInRoutes(resolveConfig({ ...base, native: { enabled: true } }))) {
       expect(route.summary, `${route.method} ${route.path}`).toBeTruthy()
       if (route.handler.toString().includes('readBody()'))
         expect(route.body, `${route.method} ${route.path}`).toBeDefined()

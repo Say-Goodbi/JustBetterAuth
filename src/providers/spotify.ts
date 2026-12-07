@@ -9,6 +9,8 @@ import {
 } from '../oauth/provider'
 
 export interface SpotifyOptions {
+  /** `false` leaves this provider out (its routes answer 404). Default true. */
+  enabled?: boolean
   clientId: string
   clientSecret: string
   /** Added to `user-read-email`, for example `user-read-currently-playing user-read-playback-state`. */
@@ -35,6 +37,7 @@ type SpotifyProfile = z.infer<typeof profileSchema>
  */
 export function spotify(options: SpotifyOptions): OAuthProvider {
   const provider: OAuthProvider = {
+    ...(options.enabled === false ? { enabled: false } : {}),
     id: 'spotify',
     label: 'Spotify',
     client: { id: options.clientId, secret: options.clientSecret },

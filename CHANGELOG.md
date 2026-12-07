@@ -8,6 +8,8 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 - `rateLimits` option: change the `limit` and `windowSeconds` of any built-in rate-limit rule by name (`sign-in:ip`, `forgot:address`...), or turn one off with `false`. Unknown names and out-of-range numbers are refused at startup. The rule names are exported as `RATE_RULE_NAMES`. Defaults are unchanged.
 - Timing options, each with bounds checked at startup and the old value as default: `http.timeoutMs` (provider calls, 10 s), `vault.lockTtlMs` and `vault.waitMs` (token refresh lock, 30 s and 35 s; the lock must outlast the timeout and the wait must outlast the lock), `oauth.flowTtlSeconds` (provider sign-in or link, 10 min), `twoFactor.challengeTtlSeconds` (second step, 5 min), `native.codeTtlSeconds` and `native.linkTicketTtlSeconds` (1 and 2 min).
+- Feature switches: `signUp.enabled: false` for invite-only apps (no password sign-up, no new user from a provider sign-in; `auth.api.createUser` still works), `twoFactor.enabled: false` (no new enrolment, enrolled users unaffected), `twoFactor.backupCodeCount` (5 to 20, default 10), `accountLinking.enabled: false`, and `enabled: false` on any provider factory.
+- Session options: `session.sameSite` (`lax` or `strict`), `session.cookieDomain` to share the session with subdomains (the cookie prefix becomes `__Secure-`), and `session.maxPerUser` to cap live sessions per user. The `session.revoked` hook gains the reason `session_limit`.
 
 ## 0.2.0 - 2026-12-07
 

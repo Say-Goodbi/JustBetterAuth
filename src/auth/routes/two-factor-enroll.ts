@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { AuthError } from '../../core/errors'
 import { jsonResponse } from '../../core/http'
 import {
-  BACKUP_CODE_COUNT,
   generateBackupCodes,
   hashBackupCode,
 } from '../../twofactor/backup-codes'
@@ -100,7 +99,7 @@ export const confirmTwoFactor: AuthRoute = {
       throw new AuthError('MFA_INVALID_CODE')
     }
 
-    const backupCodes = generateBackupCodes(BACKUP_CODE_COUNT)
+    const backupCodes = generateBackupCodes(deps.config.twoFactor.backupCodeCount)
     const hashes = await Promise.all(backupCodes.map((c) => hashBackupCode(user.id, c)))
     const now = deps.clock()
     const issued = await deps.storage.transaction(async (tx) => {
