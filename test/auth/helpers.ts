@@ -1,6 +1,7 @@
 import { expect, vi } from 'vitest'
 import { createAuth } from '../../src/auth/create-auth'
 import type { AuthOptions, EmailMessage } from '../../src/auth/types'
+import type { VaultConfig } from '../../src/vault/seal'
 import { bytesToBase64 } from '../../src/crypto/encoding'
 import { randomBytes } from '../../src/crypto/random'
 import type { PasswordHasher } from '../../src/password/hasher'
@@ -93,7 +94,8 @@ export function setup(overrides: Partial<AuthOptions> = {}) {
 
   return {
     auth,
-    options,
+    // Tests that override `vault` with a sealer do not read the keys back.
+    options: options as AuthOptions & { vault: VaultConfig },
     storage,
     kv,
     clock,

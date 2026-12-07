@@ -10,6 +10,7 @@ import type { PasswordHasher, PasswordVerifier } from '../password/hasher'
 import type { PasswordPolicy } from '../password/policy'
 import type { OpenApiFragment } from './openapi'
 import type { Vault } from './vault'
+import type { Sealer } from '../vault/seal'
 import type { SessionManager } from '../session/manager'
 import type { ExternalIdentity, OAuthProvider } from '../oauth/provider'
 import type { Account, Session, Storage, User } from '../storage/types'
@@ -167,9 +168,15 @@ export interface AuthOptions {
   providers?: OAuthProvider[]
   /** Used for the breached-password check. Default: global `fetch`. */
   fetch?: typeof fetch
-  vault: {
-    keys: Record<string, string>
-    activeKeyVersion: number
+  /**
+   * How provider tokens and two-step secrets are encrypted at rest: versioned AES-256-GCM `keys`, or
+   * your own `sealer` (a KMS). A sealer must bind each ciphertext to the `rowId` and `column` it is
+   * given (as AEAD associated data), or a database writer can swap ciphertexts between rows.
+   */
+  vault: (
+    | { keys: Record<string, string>; activeKeyVersion: number; sealer?: never }
+    | { sealer: Sealer; keys?: never; activeKeyVersion?: never }
+  ) & {
     /** Life of a token-refresh lock whose holder died, 5000 to 300000. Default 30000; above `http.timeoutMs`. */
     lockTtlMs?: number
     /** How long to wait for another process's refresh. Default 35000; above `lockTtlMs`. */
