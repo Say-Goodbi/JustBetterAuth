@@ -11,6 +11,7 @@ describe('public exports', () => {
       [
         'AuthError',
         'ConfigError',
+        'RATE_RULE_NAMES',
         'StorageError',
         'UpstreamUnauthorized',
         'assertSameOrigin',

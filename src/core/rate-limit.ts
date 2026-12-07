@@ -25,8 +25,51 @@ export interface RateLimiter {
   check(rule: RateRule, key: string): Promise<void>
 }
 
+/** Every built-in rule, by name: the keys `rateLimits` accepts. */
+export const RATE_RULE_NAMES = [
+  'change:user',
+  'email-send:address',
+  'email-send:ip',
+  'email-verify:ip',
+  'forgot:address',
+  'forgot:ip',
+  'mfa-verify:ip',
+  'mfa-verify:user',
+  'native-link:user',
+  'oauth-callback:ip',
+  'oauth-exchange:ip',
+  'oauth-start:ip',
+  'reset:ip',
+  'sign-in:email',
+  'sign-in:email-ip',
+  'sign-in:ip',
+  'sign-up:address',
+  'sign-up:ip',
+  'two-factor-codes:user',
+  'two-factor-confirm:user',
+  'two-factor-disable:user',
+  'two-factor-enable:user',
+] as const
+
+export type RateRuleName = (typeof RATE_RULE_NAMES)[number]
+
+/** Per-rule changes from the `rateLimits` option: new numbers, or `false` to turn the rule off. */
+export type RateOverrides = Partial<
+  Record<string, { limit?: number; windowSeconds?: number } | false>
+>
+
 /** Fixed-window counters in the Kv. Blocked attempts still count, so hammering does not help. */
-export function createRateLimiter(kv: Kv, clock: Clock): RateLimiter {
+export function createRateLimiter(
+  kv: Kv,
+  clock: Clock,
+  overrides: RateOverrides = {},
+): RateLimiter {
+  // The rule as configured, or null when the app turned it off.
+  const effective = (rule: RateRule): RateRule | null => {
+    const override = overrides[rule.name]
+    if (override === false) return null
+    return override ? { ...rule, ...override } : rule
+  }
   const windowOf = (rule: RateRule) => {
     const windowMs = rule.windowSeconds * 1000
     const nowMs = clock().getTime()
@@ -38,7 +81,9 @@ export function createRateLimiter(kv: Kv, clock: Clock): RateLimiter {
   const limited = (retryAfterSeconds: number) =>
     new AuthError('RATE_LIMITED', undefined, { retryAfterSeconds })
 
-  async function hit(rule: RateRule, key: string): Promise<RateResult> {
+  async function hit(configured: RateRule, key: string): Promise<RateResult> {
+    const rule = effective(configured)
+    if (!rule) return { allowed: true, count: 0, remaining: configured.limit, retryAfterSeconds: 0 }
     const { windowMs, bucket, retryAfterSeconds } = windowOf(rule)
     const count = await kv.incr(bucketKey(rule, key, bucket), windowMs)
     return {
@@ -55,7 +100,9 @@ export function createRateLimiter(kv: Kv, clock: Clock): RateLimiter {
       const result = await hit(rule, key)
       if (!result.allowed) throw limited(result.retryAfterSeconds)
     },
-    async check(rule, key) {
+    async check(configured, key) {
+      const rule = effective(configured)
+      if (!rule) return
       const { bucket, retryAfterSeconds } = windowOf(rule)
       const count = Number((await kv.get(bucketKey(rule, key, bucket))) ?? 0)
       if (count >= rule.limit) throw limited(retryAfterSeconds)

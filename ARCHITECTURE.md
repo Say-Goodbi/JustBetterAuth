@@ -82,6 +82,8 @@ Each argon2id hash (19 MiB, t=2) takes tens of milliseconds and runs on libuv's 
 
 Fixed windows in the `Kv`, per client address (IPv6 by /64) and per identifier: sign-in 30 per 15 min per address (people behind one NAT share it), and wrong passwords only: 5 per 15 min per account and address, 30 an hour per account (so a stranger who knows the address cannot lock its owner out); sign-up 20 an hour per address; mail 3 an hour per address; OAuth start 30 a minute. Answers carry `Retry-After`. The client address is the socket's unless the app declares how many proxies it trusts.
 
+Each rule has a name (`sign-in:ip`, `forgot:address`...; the list is exported as `RATE_RULE_NAMES`). The `rateLimits` option changes a rule's `limit` and `windowSeconds`, or turns it off with `false`; an unknown name or an out-of-range number is refused at startup. Turning off an IP or account rule removes that brute-force protection: do it only behind a gateway that limits for you.
+
 ## Logging
 
 One redacting logger: values under keys like `token`, `secret`, `password`, `cookie`, `code`, `state`, and anything shaped like a JWT, never reach the output.

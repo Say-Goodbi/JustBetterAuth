@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { createSealer, type Sealer } from '../vault/seal'
+import { RATE_RULE_NAMES, type RateOverrides } from './rate-limit'
 import { ConfigError } from './errors'
 
 // An origin is scheme + host + optional port: no path, no trailing slash.
@@ -123,6 +124,25 @@ const optionsSchema = z
       })
       .strict()
       .prefault({}),
+    /**
+     * Per-rule changes to the built-in rate limits, keyed by rule name (`sign-in:ip`...): new
+     * `limit` and/or `windowSeconds`, or `false` to turn the rule off.
+     */
+    rateLimits: z
+      .partialRecord(
+        z.enum(RATE_RULE_NAMES),
+        z.union([
+          z.literal(false),
+          z
+            .object({
+              limit: z.number().int().min(1).max(1_000_000),
+              windowSeconds: z.number().int().min(1).max(7 * 24 * 3600),
+            })
+            .partial()
+            .strict(),
+        ]),
+      )
+      .default({}),
     emailPassword: z
       .object({
         enabled: z.boolean().default(true),
@@ -163,6 +183,7 @@ export interface ResolvedConfig {
   emailPassword: z.output<typeof optionsSchema>['emailPassword']
   twoFactor: { issuer: string; applyToOAuthSignIn: boolean }
   native: { enabled: boolean; redirects: string[] }
+  rateLimits: RateOverrides
 }
 
 /** Validates user options and applies defaults. Throws ConfigError; never echoes secret values. */
@@ -209,5 +230,6 @@ export function resolveConfig(input: unknown): ResolvedConfig {
       applyToOAuthSignIn: options.twoFactor.applyToOAuthSignIn,
     },
     native: options.native,
+    rateLimits: options.rateLimits,
   }
 }

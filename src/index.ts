@@ -11,6 +11,7 @@ export {
 } from './core/errors'
 export { systemClock, type Clock } from './core/clock'
 export { normalizeEmail } from './core/email'
+export { RATE_RULE_NAMES, type RateRuleName } from './core/rate-limit'
 export {
   createSealer,
   type OpenInput,
