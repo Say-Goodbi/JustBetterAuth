@@ -4,6 +4,10 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
+### Fixed
+
+- Nuxt: an `AuthError` thrown in an app's own server route (`SCOPE_MISSING`, `NEEDS_REAUTH`, `ACCOUNT_NOT_FOUND` from `auth.vault`) answered a bare `Server Error` with no code and was logged as unhandled. A Nitro plugin now answers its status with `data: { code }`; errors of 500 and above stay hidden.
+
 ### Added
 
 - Linking a provider account from a native app: `POST /oauth/:provider/native-link` (bearer session) answers a single-use start URL for the system browser; the callback seals the provider's tokens with the vault key, and `POST /oauth/exchange` with the app's PKCE verifier and the same user's bearer token links the account and renews the session. A leaked start URL links nothing.
