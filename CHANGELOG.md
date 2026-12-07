@@ -11,6 +11,7 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 - Feature switches: `signUp.enabled: false` for invite-only apps (no password sign-up, no new user from a provider sign-in; `auth.api.createUser` still works), `twoFactor.enabled: false` (no new enrolment, enrolled users unaffected), `twoFactor.backupCodeCount` (5 to 20, default 10), `accountLinking.enabled: false`, and `enabled: false` on any provider factory.
 - Session options: `session.sameSite` (`lax` or `strict`), `session.cookieDomain` to share the session with subdomains (the cookie prefix becomes `__Secure-`), and `session.maxPerUser` to cap live sessions per user. The `session.revoked` hook gains the reason `session_limit`.
 - `vault: { sealer }`: encrypt provider tokens and two-step secrets with your own `Sealer` (a KMS, an HSM) instead of `keys` from the environment. Exactly one of `keys` and `sealer` is accepted; the sealer is checked at startup.
+- `docs/configuration.md`: every option with its default and bounds, linked from the README. `defineAuthConfig()` types a configuration kept in its own file.
 
 ## 0.2.0 - 2026-12-07
 

@@ -10,6 +10,9 @@ import { resolveSession } from './session-state'
 import type { Auth, AuthOptions } from './types'
 import { toPublicSession, toPublicUser } from './views'
 
+/** Types a configuration kept in its own file; returns it unchanged. */
+export const defineAuthConfig = (options: AuthOptions): AuthOptions => options
+
 export function createAuth(options: AuthOptions): Auth {
   const deps = buildDeps(options)
   const { config } = deps

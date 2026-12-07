@@ -192,6 +192,7 @@ Register each provider's redirect URI as `${baseUrl}${basePath}/oauth/<provider>
 
 ## Documentation
 
+- [Configuration](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/docs/configuration.md): every option, its default and its bounds: providers, feature switches, sessions and cookies, rate limits, timings, and encryption with your own KMS.
 - [Architecture](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md): the OAuth flows, the vault, sessions, two-step sign-in, HTTP routes, hooks and the security model.
 - [Database](https://github.com/Say-Goodbi/JustBetterAuth/blob/main/ARCHITECTURE.md#database): the `jba_*` tables and the short-lived keys.
 
@@ -201,10 +202,10 @@ Checked against better-auth 1.7.7 with its default options, on 2026-10-08: run w
 
 |                                          | Better Auth 1.7.7                                                                                            | JustBetterAuth                                                                                                                                                                |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Provider tokens at rest                  | Stored as received, unless `account.encryptOAuthTokens` is set                                               | Always encrypted (AES-256-GCM, row-bound); no option turns it off                                                                                                             |
+| Provider tokens at rest                  | Stored as received, unless `account.encryptOAuthTokens` is set                                               | Always encrypted (AES-256-GCM, row-bound, or your own KMS sealer); no option turns it off                                                                                     |
 | Getting a token on the server            | By account row id (or the account cookie); `providerId` is rejected by its schema, with or without a session | `vault.getAccessToken({ userId, provider, accountId? })`, with no request needed                                                                                              |
 | Ten concurrent reads of an expired token | Ten refresh requests to the provider, all with the same refresh token                                        | One refresh request; the other calls wait for its result                                                                                                                      |
-| Rate limiting                            | Off outside production; in memory unless a secondary storage is set                                          | On for the auth routes in every environment; counted in the `Kv` (Redis in production). The in-memory `Kv` is refused in production unless `acknowledgeSingleInstance` is set |
+| Rate limiting                            | Off outside production; in memory unless a secondary storage is set                                          | On for the auth routes in every environment; counted in the `Kv` (Redis in production). The in-memory `Kv` is refused in production unless `acknowledgeSingleInstance` is set. Each rule can be tuned with `rateLimits` |
 | Several accounts per provider            | Supported, once `accountLinking.allowDifferentEmails` is on                                                  | Supported; one account per provider is the sign-in identity, the others are for API access                                                                                    |
 
 Better Auth does far more (plugins, passkeys, organizations). Pick JustBetterAuth when your server calls providers on users' behalf and you want the token handling above without configuring it.

@@ -38,7 +38,7 @@ export {
   type VerificationType,
 } from './storage/types'
 export { createArgon2Hasher, type Argon2Options } from './password/hasher'
-export { createAuth } from './auth/create-auth'
+export { createAuth, defineAuthConfig } from './auth/create-auth'
 export type { OpenApiFragment } from './auth/openapi'
 export { assertSameOrigin } from './core/csrf'
 export { UpstreamUnauthorized } from './auth/vault'

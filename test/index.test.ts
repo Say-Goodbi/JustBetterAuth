@@ -18,6 +18,7 @@ describe('public exports', () => {
         'createArgon2Hasher',
         'createAuth',
         'createSealer',
+        'defineAuthConfig',
         'errorResponse',
         'isAuthError',
         'normalizeEmail',
