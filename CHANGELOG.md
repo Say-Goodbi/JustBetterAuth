@@ -4,6 +4,10 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
+### Fixed
+
+- Nuxt: an `AuthError` thrown in an app's own server route (`SCOPE_MISSING`, `NEEDS_REAUTH`, `ACCOUNT_NOT_FOUND` from `auth.vault`) answered a bare `Server Error` with no code and was logged as unhandled. A Nitro plugin now answers its status with `data: { code }`; errors of 500 and above stay hidden.
+
 ## 0.1.0 - 2026-12-04
 
 Native app support (bearer session tokens, provider sign-in through the system browser), the security fixes from the November audit and the scalability work. Read the **Behaviour change** entries before upgrading.

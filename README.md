@@ -155,7 +155,7 @@ export default defineEventHandler(async (event) => {
 })
 ```
 
-Return reduced data, never the token. A user who never granted `repo` gets `SCOPE_MISSING`, one whose grant is gone `NEEDS_REAUTH`: ask them to link the account again.
+Return reduced data, never the token. A user who never granted `repo` gets `SCOPE_MISSING`, one whose grant is gone `NEEDS_REAUTH`: ask them to link the account again. The Nuxt module turns such an error, thrown in your route, into its status with `data.code` (`$fetch` errors carry it as `error.data.data.code`); no try/catch needed.
 
 A runnable app with every page above, in memory so it needs no database: [examples/nuxt-minimal](examples/nuxt-minimal).
 
