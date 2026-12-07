@@ -73,8 +73,27 @@ const optionsSchema = z
       })
       .prefault({}),
     vault: z.object({
-      keys: z.record(z.string(), z.string()),
-      activeKeyVersion: z.number().int(),
+      /** Versioned AES-256-GCM keys. Leave out when a `sealer` is given. */
+      keys: z.record(z.string(), z.string()).optional(),
+      activeKeyVersion: z.number().int().optional(),
+      /** Your own encryption (a KMS, an HSM). Replaces `keys` and `activeKeyVersion`. */
+      sealer: z
+        .custom<Sealer>(
+          (value) =>
+            typeof value === 'object' &&
+            value !== null &&
+            ['seal', 'open', 'needsReencrypt'].every(
+              (name) => typeof (value as unknown as Record<string, unknown>)[name] === 'function',
+            ) &&
+            Number.isInteger((value as Sealer).activeKeyVersion) &&
+            (value as Sealer).activeKeyVersion >= 1 &&
+            (value as Sealer).activeKeyVersion <= 32767,
+          {
+            message:
+              'must have seal, open and needsReencrypt functions and an activeKeyVersion from 1 to 32767',
+          },
+        )
+        .optional(),
       /** How long a token-refresh lock lives if its holder dies. Must exceed `http.timeoutMs`. */
       lockTtlMs: z.number().int().min(5_000).max(300_000).default(30_000),
       /** How long a caller waits for another process's refresh. Must exceed `lockTtlMs`. */
@@ -272,6 +291,16 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     throw new ConfigError('emailPassword.maxPasswordLength must be at least minPasswordLength')
   }
 
+  const { keys, activeKeyVersion, sealer } = options.vault
+  if ((sealer === undefined) === (keys === undefined)) {
+    throw new ConfigError('vault needs either keys (with activeKeyVersion) or a sealer, not both')
+  }
+  if (sealer !== undefined && activeKeyVersion !== undefined) {
+    throw new ConfigError('vault.activeKeyVersion belongs to keys: a sealer reports its own')
+  }
+  if (keys !== undefined && activeKeyVersion === undefined) {
+    throw new ConfigError('vault.activeKeyVersion is required with keys')
+  }
   if (options.vault.lockTtlMs <= options.http.timeoutMs) {
     throw new ConfigError('vault.lockTtlMs must exceed http.timeoutMs (a refresh may take that long)')
   }
@@ -310,7 +339,7 @@ export function resolveConfig(input: unknown): ResolvedConfig {
     ipHeader: options.ipHeader,
     acknowledgeSingleInstance: options.acknowledgeSingleInstance,
     pages: options.pages,
-    sealer: createSealer(options.vault),
+    sealer: sealer ?? createSealer({ keys: keys!, activeKeyVersion: activeKeyVersion! }),
     vault: { lockTtlMs: options.vault.lockTtlMs, waitMs: options.vault.waitMs },
     http: options.http,
     oauth: options.oauth,
