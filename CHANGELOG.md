@@ -6,6 +6,7 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- `examples/expo-minimal`: a React Native (Expo) app on the native API: email sign-in with the second step, provider sign-in in the system browser, linking for the vault, and the app's own API called with the bearer token. Its client is plain TypeScript and runs in the test suite against a real server. The Nuxt example turns native support on for it.
 - Linking a provider account from a native app: `POST /oauth/:provider/native-link` (bearer session) answers a single-use start URL for the system browser; the callback seals the provider's tokens with the vault key, and `POST /oauth/exchange` with the app's PKCE verifier and the same user's bearer token links the account and renews the session. A leaked start URL links nothing.
 
 ## 0.1.0 - 2026-12-04

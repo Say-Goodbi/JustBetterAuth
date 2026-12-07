@@ -183,6 +183,8 @@ The app sends `x-jba-client: native` on every call, and `Authorization: Bearer <
 - **Provider sign-in:** the app makes its own PKCE pair, opens `/oauth/<provider>/start?redirect=com.example.app:/auth&codeChallenge=<S256 of the verifier>` in the system browser (ASWebAuthenticationSession, Custom Tabs), and receives `com.example.app:/auth?code=…` (or `?error=CODE`). It then calls `POST /oauth/exchange { code, codeVerifier }` within a minute, which answers the token or a two-step challenge. Another app registered for the same scheme may see the redirect but cannot use it without the verifier.
 - Your own API routes read the bearer token through `getUserSession` / `auth.api.getSession` as they read the cookie.
 
+A runnable React Native (Expo) app that does all of this, with the Nuxt example as its server: [examples/expo-minimal](examples/expo-minimal).
+
 - **Linking an account** (for the vault): with its bearer token, the app calls `POST /oauth/<provider>/native-link { redirect, codeChallenge, scopes? }` and opens the `url` it answers in the system browser. It gets back `com.example.app:/auth?code=…` and calls `POST /oauth/exchange { code, codeVerifier }` **with its bearer token**, which links the account and answers `{ account, sessionToken }`. Nothing is linked before that exchange, so a start URL that leaks links nothing.
 
 

@@ -5,9 +5,12 @@ import { github } from 'justbetterauth/providers'
 // In memory, so the example runs with nothing else installed: everything is lost on restart.
 // For PostgreSQL and Redis, see the README's quick start.
 export default createAuth({
-  baseUrl: 'http://127.0.0.1:3000',
+  // The address browsers and phones reach this server at: a LAN address for a real phone.
+  baseUrl: process.env.BASE_URL ?? 'http://127.0.0.1:3000',
   storage: createMemoryStorage(),
   kv: createMemoryKv(),
+  // The mobile example (../expo-minimal) signs in with bearer tokens and returns to this redirect.
+  native: { enabled: true, redirects: ['jbaexample://auth'] },
   vault: { keys: { 1: process.env.VAULT_KEY_1! }, activeKeyVersion: 1 },
   providers: process.env.GITHUB_CLIENT_ID
     ? [
