@@ -4,6 +4,14 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-07
+
+Configuration: rate limits, timings, feature switches, cookie and session options, and encryption with your own KMS, all documented in `docs/configuration.md`. Every new option defaults to the previous behaviour, so nothing changes for an app that sets none of them.
+
+### Changed
+
+- The `session.revoked` hook's `reason` can now be `session_limit`. A `switch` over the reasons with an exhaustive check needs the new case.
+
 ### Added
 
 - `rateLimits` option: change the `limit` and `windowSeconds` of any built-in rate-limit rule by name (`sign-in:ip`, `forgot:address`...), or turn one off with `false`. Unknown names and out-of-range numbers are refused at startup. The rule names are exported as `RATE_RULE_NAMES`. Defaults are unchanged.
