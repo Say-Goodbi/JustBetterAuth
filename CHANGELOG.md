@@ -4,14 +4,18 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
-### Fixed
+## 0.2.0 - 2026-12-07
 
-- Nuxt: an `AuthError` thrown in an app's own server route (`SCOPE_MISSING`, `NEEDS_REAUTH`, `ACCOUNT_NOT_FOUND` from `auth.vault`) answered a bare `Server Error` with no code and was logged as unhandled. A Nitro plugin now answers its status with `data: { code }`; errors of 500 and above stay hidden.
+Native apps can now link provider accounts for the vault, and a React Native (Expo) example shows the whole native API. Nothing changes for apps that leave `native` off.
 
 ### Added
 
 - `examples/expo-minimal`: a React Native (Expo) app on the native API: email sign-in with the second step, provider sign-in in the system browser, linking for the vault, and the app's own API called with the bearer token. Its client is plain TypeScript and runs in the test suite against a real server. The Nuxt example turns native support on for it.
 - Linking a provider account from a native app: `POST /oauth/:provider/native-link` (bearer session) answers a single-use start URL for the system browser; the callback seals the provider's tokens with the vault key, and `POST /oauth/exchange` with the app's PKCE verifier and the same user's bearer token links the account and renews the session. A leaked start URL links nothing.
+
+### Fixed
+
+- Nuxt: an `AuthError` thrown in an app's own server route (`SCOPE_MISSING`, `NEEDS_REAUTH`, `ACCOUNT_NOT_FOUND` from `auth.vault`) answered a bare `Server Error` with no code and was logged as unhandled. A Nitro plugin now answers its status with `data: { code }`; errors of 500 and above stay hidden.
 
 ## 0.1.0 - 2026-12-04
 
