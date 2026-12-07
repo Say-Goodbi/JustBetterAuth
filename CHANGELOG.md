@@ -4,6 +4,10 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
+### Added
+
+- `rateLimits` option: change the `limit` and `windowSeconds` of any built-in rate-limit rule by name (`sign-in:ip`, `forgot:address`...), or turn one off with `false`. Unknown names and out-of-range numbers are refused at startup. The rule names are exported as `RATE_RULE_NAMES`. Defaults are unchanged.
+
 ## 0.2.0 - 2026-12-07
 
 Native apps can now link provider accounts for the vault, and a React Native (Expo) example shows the whole native API. Nothing changes for apps that leave `native` off.

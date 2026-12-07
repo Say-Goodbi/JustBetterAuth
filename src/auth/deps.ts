@@ -92,7 +92,7 @@ export function buildDeps(options: AuthOptions): Deps {
       absoluteTtlSeconds: config.session.absoluteTtlSeconds,
       freshSeconds: config.session.freshSeconds,
     }),
-    limiter: createRateLimiter(kv, now),
+    limiter: createRateLimiter(kv, now, config.rateLimits),
     hasher,
     verifier: createPasswordVerifier(hasher, policy),
     policy,

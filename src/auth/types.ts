@@ -2,7 +2,7 @@ import type { Clock } from '../core/clock'
 import type { ResolvedConfig } from '../core/config'
 import type { IpHeaderConfig } from '../core/http'
 import type { Logger, LogSink } from '../core/log'
-import type { RateLimiter } from '../core/rate-limit'
+import type { RateLimiter, RateRuleName } from '../core/rate-limit'
 import type { Kv } from '../kv/types'
 import type { JwksSource } from '../oauth/jwks'
 import type { BreachResult } from '../password/breached'
@@ -129,6 +129,13 @@ export interface AuthOptions {
    * sign-in started by the app may return to.
    */
   native?: { enabled?: boolean; redirects?: string[] }
+  /**
+   * Changes to the built-in rate limits, keyed by rule name: `{ limit, windowSeconds }` (either may
+   * be left out) or `false` to turn a rule off. Unknown names are refused at startup.
+   */
+  rateLimits?: Partial<
+    Record<RateRuleName, { limit?: number; windowSeconds?: number } | false>
+  >
   storage: Storage
   kv: Kv
   /** OAuth providers, from the factories in `justbetterauth/providers`. Ids must be unique. */
