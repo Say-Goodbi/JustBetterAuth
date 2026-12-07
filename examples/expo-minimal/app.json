@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "JustBetterAuth example",
+    "slug": "justbetterauth-example",
+    "scheme": "jbaexample",
+    "ios": { "bundleIdentifier": "com.example.justbetterauth" },
+    "android": { "package": "com.example.justbetterauth" }
+  }
+}

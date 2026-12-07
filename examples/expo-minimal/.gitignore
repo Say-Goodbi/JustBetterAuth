@@ -1,0 +1,6 @@
+node_modules
+.expo
+ios
+android
+pnpm-lock.yaml
+package-lock.json
