@@ -4,6 +4,10 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
+### Added
+
+- Linking a provider account from a native app: `POST /oauth/:provider/native-link` (bearer session) answers a single-use start URL for the system browser; the callback seals the provider's tokens with the vault key, and `POST /oauth/exchange` with the app's PKCE verifier and the same user's bearer token links the account and renews the session. A leaked start URL links nothing.
+
 ## 0.1.0 - 2026-12-04
 
 Native app support (bearer session tokens, provider sign-in through the system browser), the security fixes from the November audit and the scalability work. Read the **Behaviour change** entries before upgrading.

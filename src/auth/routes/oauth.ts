@@ -29,7 +29,7 @@ import { readCookie, serializeClearCookie, serializeSessionCookie } from '../../
 import { StorageError, type Account, type User } from '../../storage/types'
 import { sessionCookie } from '../cookies'
 import { createChallenge } from '../mfa-challenge'
-import { createHandoff } from './native'
+import { createHandoff, createLinkHandoff, takeLinkTicket } from './native'
 import type { AuthRoute } from '../handler'
 import { cleanIdentity, newAccount, sealTokens } from '../oauth-accounts'
 import { parseBody } from '../parse'
@@ -69,6 +69,8 @@ const startQuery = z.object({
   redirect: z.string().max(2048).optional(),
   /** The app's own PKCE challenge (S256), checked when it exchanges the code. */
   codeChallenge: z.string().max(128).optional(),
+  /** A native app's link: the one-time ticket from `POST /oauth/:provider/native-link`. */
+  ticket: z.string().max(128).optional(),
 })
 
 const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -127,12 +129,25 @@ export const oauthStart: AuthRoute = {
     const { deps, state } = context
     await deps.limiter.enforce(OAUTH_START_RULE, ipKey(context.ip))
     const provider = providerOf(deps, context.params.provider)
-    const query = parseBody(startQuery, Object.fromEntries(context.url.searchParams))
-    const native = nativeTarget(deps, query)
+    const parsed = parseBody(startQuery, Object.fromEntries(context.url.searchParams))
+    // A native link runs in the system browser, which has no session: the ticket names the user.
+    const ticket = parsed.ticket === undefined ? undefined : await takeLinkTicket(deps, parsed.ticket)
+    if (ticket && ticket.provider !== provider.id) throw new AuthError('VALIDATION_ERROR')
+    const query = ticket
+      ? {
+          ...parsed,
+          intent: 'link' as const,
+          scopes: ticket.scopes,
+          selectAccount: ticket.selectAccount ? ('true' as const) : ('false' as const),
+        }
+      : parsed
+    const native = ticket
+      ? { redirect: ticket.redirect, codeChallenge: ticket.codeChallenge }
+      : nativeTarget(deps, query)
 
     // Linking needs a session, not a recent sign-in: a linked account only carries data, and making
     // it a way to sign in (`isLoginIdentity`) asks for a recent sign-in on its own.
-    if (query.intent === 'link') {
+    if (query.intent === 'link' && !ticket) {
       // The start is a browser navigation: send a refusal to the error page, not a JSON body.
       if (!state) {
         const errorUrl = new URL(deps.config.pages.error, deps.config.baseUrl)
@@ -153,7 +168,7 @@ export const oauthStart: AuthRoute = {
         verifier: pkce.verifier,
         ...(nonce ? { nonce } : {}),
         intent: query.intent,
-        ...(query.intent === 'link' ? { userId: state!.user.id } : {}),
+        ...(query.intent === 'link' ? { userId: ticket?.userId ?? state!.user.id } : {}),
         scopes,
         returnTo: sanitizeReturnTo(query.returnTo),
         ...(query.loginHint ? { loginHint: query.loginHint } : {}),
@@ -598,13 +613,44 @@ async function linkAccount(
   tokens: TokenSet,
 ): Promise<CallbackResult> {
   const { deps, state } = context
+  // Native: nothing is linked until the app proves, at the exchange, that it started this.
+  if (flow.native) {
+    const code = await createLinkHandoff(deps, {
+      userId: flow.userId!,
+      provider: provider.id,
+      ...flow.native,
+      identity,
+      tokens,
+    })
+    const appUrl = new URL(flow.native.redirect)
+    appUrl.searchParams.set('code', code)
+    return { returnTo: flow.returnTo, location: appUrl.toString(), cookies: [] }
+  }
   if (!state) throw new AuthError('UNAUTHENTICATED')
   if (state.user.id !== flow.userId) throw new AuthError('OAUTH_STATE_INVALID')
 
-  const existing = await deps.storage.accounts.byProvider(provider.id, identity.accountId)
+  const account = await storeLinkedAccount(deps, state.user.id, provider.id, identity, tokens)
+  const issued = await deps.sessions.rotate(state.session)
+  await deps.runHook('account.linked', {
+    user: toPublicUser(state.user),
+    account: toPublicAccount(account),
+    intent: 'link',
+  })
+  return { returnTo: flow.returnTo, cookies: [sessionCookie(deps, issued.token)[1]] }
+}
+
+/** Adds the provider account to `userId`, or refreshes it when it is already theirs. */
+export async function storeLinkedAccount(
+  deps: Deps,
+  userId: string,
+  providerId: string,
+  identity: ExternalIdentity,
+  tokens: TokenSet,
+): Promise<Account> {
+  const existing = await deps.storage.accounts.byProvider(providerId, identity.accountId)
   let account: Account
   if (existing) {
-    if (existing.userId !== state.user.id) throw new AuthError('ACCOUNT_OWNED_BY_OTHER_USER')
+    if (existing.userId !== userId) throw new AuthError('ACCOUNT_OWNED_BY_OTHER_USER')
     const sealed = await sealTokens(deps, existing.id, tokens, existing)
     account = await deps.storage.accounts.update(existing.id, {
       ...sealed,
@@ -616,8 +662,8 @@ async function linkAccount(
     })
   } else {
     account = await newAccount(deps, {
-      userId: state.user.id,
-      provider: provider.id,
+      userId,
+      provider: providerId,
       identity,
       tokens,
       isLoginIdentity: false,
@@ -630,12 +676,5 @@ async function linkAccount(
       throw error
     }
   }
-
-  const issued = await deps.sessions.rotate(state.session)
-  await deps.runHook('account.linked', {
-    user: toPublicUser(state.user),
-    account: toPublicAccount(account),
-    intent: 'link',
-  })
-  return { returnTo: flow.returnTo, cookies: [sessionCookie(deps, issued.token)[1]] }
+  return account
 }
