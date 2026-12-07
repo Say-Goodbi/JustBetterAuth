@@ -4,6 +4,10 @@ All notable changes to JustBetterAuth. The format follows [Keep a Changelog](htt
 
 ## Unreleased
 
+### Fixed
+
+- Nuxt: an `AuthError` thrown in an app's own server route (`SCOPE_MISSING`, `NEEDS_REAUTH`, `ACCOUNT_NOT_FOUND` from `auth.vault`) answered a bare `Server Error` with no code and was logged as unhandled. A Nitro plugin now answers its status with `data: { code }`; errors of 500 and above stay hidden.
+
 ### Added
 
 - `examples/expo-minimal`: a React Native (Expo) app on the native API: email sign-in with the second step, provider sign-in in the system browser, linking for the vault, and the app's own API called with the bearer token. Its client is plain TypeScript and runs in the test suite against a real server. The Nuxt example turns native support on for it.

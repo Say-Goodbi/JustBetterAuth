@@ -4,6 +4,7 @@ import {
   addRouteMiddleware,
   addServerHandler,
   addServerImports,
+  addServerPlugin,
   addServerTemplate,
   addTypeTemplate,
   createResolver,
@@ -85,6 +86,8 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       route: `${options.basePath}/**`,
       handler: resolver.resolve('./runtime/server/handler'),
     })
+    // An AuthError thrown in the app's own routes answers its code instead of a bare "Server Error".
+    addServerPlugin(resolver.resolve('./runtime/server/plugins/auth-errors'))
     addServerImports(
       ['getUserSession', 'requireUserSession', 'requireFreshSession', 'useServerAuth'].map(
         (name) => ({
